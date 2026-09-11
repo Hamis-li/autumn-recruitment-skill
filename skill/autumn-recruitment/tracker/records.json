@@ -1,0 +1,38 @@
+[
+  {
+    "id": "sample-1",
+    "company": "示例公司A",
+    "role": "财务会计岗",
+    "type": "校招",
+    "status": "已投递",
+    "date": "2026-09-10",
+    "progress": "已投递简历",
+    "location": "北京",
+    "website": "https://example.com",
+    "notes": "示例记录，可删除"
+  },
+  {
+    "id": "sample-2",
+    "company": "示例银行B",
+    "role": "综合岗",
+    "type": "校招",
+    "status": "笔试中",
+    "date": "2026-09-05",
+    "progress": "等待笔试通知",
+    "location": "上海",
+    "website": "https://example.com",
+    "notes": "示例记录，可删除"
+  },
+  {
+    "id": "sample-3",
+    "company": "示例国企C",
+    "role": "管培生",
+    "type": "校招",
+    "status": "面试中",
+    "date": "2026-08-28",
+    "progress": "一面完成",
+    "location": "广州",
+    "website": "https://example.com",
+    "notes": "示例记录，可删除"
+  }
+]
