@@ -24,13 +24,20 @@ from datetime import datetime, timedelta
 # ============================================================================
 
 # 一级状态组
-PRIMARY_GROUPS = ["待投递", "进行中", "未通过·挂", "Offer"]
+PRIMARY_GROUPS = ["待投递", "进行中", "未通过·挂", "Offer", "已结束", "未分类"]
 
 # 二级状态 → 一级组映射
 STATUS_TO_GROUP = {
     # 待投递
     "待投递": "待投递",
     "收藏": "待投递",
+    # 模板和网页跟踪器使用的状态
+    "已投递": "进行中",
+    "笔试中": "进行中",
+    "面试中": "进行中",
+    "一面中": "进行中",
+    "综合评估中": "进行中",
+    "已结束": "已结束",
     # 进行中 - 测评阶段
     "待测评·笔试": "进行中",
     "测评中": "进行中",
@@ -61,9 +68,13 @@ STATUS_TO_GROUP = {
 PROGRESS_RANK = {
     "待投递": 0,
     "收藏": 0,
+    "已投递": 0,
     "待测评·笔试": 1,
+    "笔试中": 2,
     "测评中": 2,
     "已测评": 3,
+    "面试中": 4,
+    "一面中": 4,
     "一面": 4,
     "二面": 5,
     "三面": 6,
@@ -74,20 +85,10 @@ PROGRESS_RANK = {
     "Offer比较中": 9,
 }
 
-# 漏斗六层（从投递到offer的完整路径）
-FUNNEL_STAGES = [
-    ("目标投递", "target"),       # 所有收藏/待投递的
-    ("已投递", "applied"),         # 投出去了的
-    ("进入测评", "assessment"),    # 收到测评/笔试邀请
-    ("进入面试", "interview"),     # 进入面试环节
-    ("进入终面", "final"),         # 走到终面/HR面
-    ("拿到Offer", "offer"),        # 拿到offer
-]
-
 
 def get_group(status):
     """获取状态所属的一级组"""
-    return STATUS_TO_GROUP.get(status, "未通过·挂")
+    return STATUS_TO_GROUP.get(status, "未分类")
 
 
 def get_rank(status):
@@ -100,21 +101,35 @@ def get_rank(status):
 # ============================================================================
 
 def load_records(csv_path):
-    """加载投递记录"""
+    """兼容投递模板、旧表格及网页跟踪器导出的 CSV。"""
+    company_keys = ("公司名称", "企业名称", "公司")
+    position_keys = ("岗位名称", "岗位方向", "岗位")
+
+    def field(row, keys):
+        for key in keys:
+            value = (row.get(key) or "").strip()
+            if value:
+                return value
+        return ""
+
     records = []
-    with open(csv_path, "r", encoding="utf-8-sig") as f:
+    with open(csv_path, "r", encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
+        if reader.fieldnames:
+            reader.fieldnames = [name.strip() for name in reader.fieldnames]
+            if not set(reader.fieldnames).intersection(company_keys + position_keys):
+                raise ValueError("CSV 缺少公司或岗位列，请使用投递模板或跟踪器导出的 CSV")
         for row in reader:
             # 跳过空行
-            company = row.get("公司名称", "").strip() or row.get("企业名称", "").strip()
-            position = row.get("岗位名称", "").strip() or row.get("岗位方向", "").strip()
+            company = field(row, company_keys)
+            position = field(row, position_keys)
             if not company and not position:
                 continue
             # 标准化字段名
             row["_company"] = company
             row["_position"] = position
-            row["_status"] = row.get("当前状态", "待投递").strip()
-            row["_date"] = row.get("投递日期", "").strip()
+            row["_status"] = field(row, ("当前状态", "状态")) or "待投递"
+            row["_date"] = field(row, ("投递日期",))
             records.append(row)
     return records
 
@@ -136,36 +151,38 @@ def analyze(records):
         group_counter[get_group(status)] += 1
 
     # --- 漏斗分析 ---
-    target = sum(status_counter.get(s, 0) for s in ["待投递", "收藏"])
-    applied = total - target  # 除了待投递的都算已投递
-    assessment = sum(status_counter.get(s, 0) for s in ["待测评·笔试", "测评中", "已测评", "测评挂", "笔试挂"])
-    interview_stages = ["一面", "二面", "三面", "HR面", "终面",
-                        "一面挂", "二面挂", "三面挂", "HR面挂", "终面挂"]
-    interview = sum(status_counter.get(s, 0) for s in interview_stages)
-    final_stages = ["HR面", "终面", "HR面挂", "终面挂"]
-    final_round = sum(status_counter.get(s, 0) for s in final_stages)
-    offer = sum(status_counter.get(s, 0) for s in ["Offer", "已接Offer", "Offer比较中"])
+    # 按最远进度倒推，越过某个阶段的记录也计入该层。
+    def count(*statuses):
+        return sum(status_counter[s] for s in statuses)
+
+    target = total
+    applied = total - group_counter["待投递"] - group_counter["未分类"]
+    offer = group_counter["Offer"]
+    final_round = offer + count("HR面", "终面", "HR面挂", "终面挂")
+    interview = final_round + count("一面", "二面", "三面", "一面中", "面试中", "一面挂", "二面挂", "三面挂")
+    assessment = interview + count("待测评·笔试", "笔试中", "测评中", "已测评", "测评挂", "笔试挂")
     rejected = group_counter.get("未通过·挂", 0)
 
     # 转化率（以上一层为分母）
     def rate(numer, denom):
         return numer / denom * 100 if denom > 0 else 0
 
-    funnel = [
-        {"name": "目标投递", "count": target, "rate_top": 100.0, "rate_prev": 100.0},
-        {"name": "已投递", "count": applied, "rate_top": rate(applied, target), "rate_prev": rate(applied, target)},
-        {"name": "进入测评", "count": assessment, "rate_top": rate(assessment, target), "rate_prev": rate(assessment, applied)},
-        {"name": "进入面试", "count": interview, "rate_top": rate(interview, target), "rate_prev": rate(interview, assessment) if assessment > 0 else 0},
-        {"name": "进入终面", "count": final_round, "rate_top": rate(final_round, target), "rate_prev": rate(final_round, interview) if interview > 0 else 0},
-        {"name": "拿到Offer", "count": offer, "rate_top": rate(offer, target), "rate_prev": rate(offer, final_round) if final_round > 0 else 0},
+    stages = [
+        ("目标投递", target), ("已投递", applied), ("测评及以后", assessment),
+        ("面试及以后", interview), ("终面及以后", final_round), ("拿到Offer", offer),
     ]
+    funnel = []
+    previous = target
+    for name, n in stages:
+        funnel.append({"name": name, "count": n, "rate_top": rate(n, target), "rate_prev": rate(n, previous)})
+        previous = n
 
     # --- 公司性质/行业分布 ---
     type_counter = Counter()
     industry_counter = Counter()
     for r in records:
-        ctype = r.get("企业性质", "") or r.get("公司类型", "") or r.get("类型", "其他")
-        industry = r.get("行业分类", "") or r.get("行业", "其他")
+        ctype = r.get("企业性质") or r.get("公司类型") or r.get("类型") or "其他"
+        industry = r.get("行业分类") or r.get("行业") or "其他"
         if ctype.strip():
             type_counter[ctype.strip()] += 1
         if industry.strip():
@@ -175,7 +192,7 @@ def analyze(records):
     fail_reasons = Counter()
     for r in records:
         status = r["_status"]
-        if "挂" in status or status == "放弃":
+        if get_group(status) == "未通过·挂":
             fail_reasons[status] += 1
 
     # --- 时间趋势（按周） ---
@@ -183,7 +200,7 @@ def analyze(records):
     monthly = defaultdict(int)
     for r in records:
         date_str = r["_date"]
-        if not date_str:
+        if not date_str or get_group(r["_status"]) in ("待投递", "未分类"):
             continue
         try:
             # 尝试多种日期格式
@@ -236,8 +253,8 @@ def print_report(data):
     print("╚" + "═" * 58 + "╝")
     print()
 
-    print(f"  📊 投递总数：{data['total']} 家")
-    print(f"  📤 已投递：{data['applied']} 家  |  🎤 面试中：{data['interview']} 家  |  ✅ Offer：{data['offer']} 家  |  ❌ 挂：{data['rejected']} 家")
+    print(f"  📊 目标总数：{data['total']} 条")
+    print(f"  📤 已投递：{data['applied']} 条  |  🎤 面试及以后：{data['interview']} 条  |  ✅ Offer：{data['offer']} 条  |  ❌ 挂：{data['rejected']} 条")
     print()
 
     # --- 转化漏斗 ---
@@ -251,7 +268,7 @@ def print_report(data):
         bar_len = int(stage["count"] / max_count * 28)
         bar = "█" * bar_len
         indent = "  " * i
-        print(f"  {indent}{stage['name']:<8} {stage['count']:>3} 家 ({stage['rate_top']:>5.1f}%) {bar}")
+        print(f"  {indent}{stage['name']:<8} {stage['count']:>3} 条 ({stage['rate_top']:>5.1f}%) {bar}")
         if i > 0 and stage["count"] > 0:
             print(f"  {indent}         ↑ 上一层转化率 {stage['rate_prev']:.1f}%")
     print()
@@ -287,7 +304,7 @@ def print_report(data):
         count = data["group_counter"].get(group, 0)
         if count == 0:
             continue
-        print(f"  【{group}】{count} 家")
+        print(f"  【{group}】{count} 条")
         # 该组下的所有状态
         group_statuses = [(s, c) for s, c in data["status_counter"].items()
                           if get_group(s) == group]
@@ -295,7 +312,7 @@ def print_report(data):
         group_statuses.sort(key=lambda x: -get_rank(x[0]))
         for status, cnt in group_statuses:
             pct = cnt / data["total"] * 100
-            print(f"    · {status:<10} {cnt:>2} 家 ({pct:>4.1f}%)")
+            print(f"    · {status:<10} {cnt:>2} 条 ({pct:>4.1f}%)")
         print()
 
     # --- 行业分布 ---
@@ -308,7 +325,7 @@ def print_report(data):
             pct = cnt / data["total"] * 100
             bar_len = int(pct / 100 * 20)
             bar = "█" * bar_len
-            print(f"  {ind:<14} {cnt:>2} 家 ({pct:>4.1f}%) {bar}")
+            print(f"  {ind:<14} {cnt:>2} 条 ({pct:>4.1f}%) {bar}")
         print()
 
     # --- 周趋势 ---
@@ -321,7 +338,7 @@ def print_report(data):
         for week, cnt in list(data["weekly"].items())[-8:]:
             bar_len = int(cnt / max_week * 20)
             bar = "█" * bar_len
-            print(f"  {week:<12} {cnt:>2} 家 {bar}")
+            print(f"  {week:<12} {cnt:>2} 条 {bar}")
         print()
 
     # --- 建议 ---
@@ -366,9 +383,9 @@ def print_report(data):
 def generate_html(data, output_path):
     """生成 HTML 可视化报告"""
     funnel_data = json.dumps(data["funnel"], ensure_ascii=False)
-    status_data = json.dumps(dict(data["status_counter"]), ensure_ascii=False)
+    status_data = json.dumps(dict(data["status_counter"]), ensure_ascii=False).replace("<", "\\u003c")
     group_data = json.dumps(dict(data["group_counter"]), ensure_ascii=False)
-    industry_data = json.dumps(dict(data["industry_counter"].most_common(10)), ensure_ascii=False)
+    industry_data = json.dumps(dict(data["industry_counter"].most_common(10)), ensure_ascii=False).replace("<", "\\u003c")
     weekly_data = json.dumps(data["weekly"], ensure_ascii=False)
     fail_data = json.dumps(dict(data["fail_reasons"]), ensure_ascii=False)
 
@@ -494,12 +511,12 @@ def generate_html(data, output_path):
 
   <div class="stats-row">
     <div class="stat-card orange">
-      <div class="num">{data['total']}</div>
-      <div class="label">总投递数</div>
+      <div class="num">{data['applied']}</div>
+      <div class="label">已投递</div>
     </div>
     <div class="stat-card blue">
       <div class="num">{data['interview']}</div>
-      <div class="label">进入面试</div>
+      <div class="label">面试及以后</div>
     </div>
     <div class="stat-card green">
       <div class="num">{data['offer']}</div>
@@ -563,7 +580,7 @@ funnelData.forEach((stage, i) => {{
   div.style.background = `linear-gradient(90deg, ${{funnelColors[i]}}, ${{funnelColors[i]}}dd)`;
   div.innerHTML = `
     <span class="stage-name">${{stage.name}}</span>
-    <span class="stage-count">${{stage.count}} 家</span>
+    <span class="stage-count">${{stage.count}} 条</span>
   `;
   funnelEl.appendChild(div);
   if (i > 0) {{
@@ -590,11 +607,12 @@ function renderBarChart(containerId, data, colors = ['#185fa5', '#6aa8e0', '#b9c
     const item = document.createElement('div');
     item.className = 'bar-item';
     item.innerHTML = `
-      <div class="bar-label">${{label}}</div>
+      <div class="bar-label"></div>
       <div class="bar-track">
         <div class="bar-fill" style="width:${{pct}}%;background:${{color}};">${{value}}</div>
       </div>
     `;
+    item.querySelector('.bar-label').textContent = label;
     el.appendChild(item);
   }});
 }}
@@ -715,7 +733,10 @@ def main():
 
     generate_html_flag = "--html" in args
 
-    records = load_records(csv_path)
+    try:
+        records = load_records(csv_path)
+    except (ValueError, csv.Error) as error:
+        sys.exit(f"读取投递记录失败：{error}")
     data = analyze(records)
     print_report(data)
     check_duplicates(records)
