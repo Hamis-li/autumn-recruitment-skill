@@ -25,6 +25,9 @@ const elements = {
   dialog: document.querySelector("#record-dialog"),
   form: document.querySelector("#record-form"),
   deleteDialog: document.querySelector("#delete-dialog"),
+  journey: document.querySelector("#journey-dialog"),
+  review: document.querySelector("#review-form"),
+  journeyError: document.querySelector("#journey-error"),
   toast: document.querySelector("#toast"),
   syncStatus: document.querySelector("#sync-status")
 };
@@ -58,15 +61,52 @@ async function loadRecords() {
   }
 }
 
-function storeChanges(records) {
+// Keep interview notes out of both state.records and the published records.json schema.
+function journeyKey(id) {
+  return `${STORAGE_KEY}:journey:${id}`;
+}
+
+function readJourney(id) {
+  const entries = JSON.parse(localStorage.getItem(journeyKey(id)) ?? "[]");
+  if (!Array.isArray(entries) || entries.some(entry =>
+    typeof entry?.date !== "string" || !["status", "review"].includes(entry.kind))) {
+    throw new Error("时间线格式错误");
+  }
+  return entries;
+}
+
+function storeChanges(records, record = null) {
   if (!CAN_EDIT) return false;
+  let undo;
   try {
+    const old = record && state.records.find(item => item.id === record.id);
+    if (record && (!old || old.status !== record.status || old.progress !== record.progress)) {
+      const key = journeyKey(record.id);
+      const previous = localStorage.getItem(key);
+      const entries = readJourney(record.id);
+      const last = entries.find(entry => entry.kind === "status");
+      // An imported snapshot has no known change date. Don't reconstruct intermediate stages.
+      if (old && (last?.status !== old.status || last?.progress !== old.progress)) {
+        entries.unshift({ kind: "status", date: "", status: old.status, progress: old.progress });
+      }
+      entries.unshift({ kind: "status", date: localDate(), status: record.status, progress: record.progress });
+      localStorage.setItem(key, JSON.stringify(entries));
+      undo = () => previous === null ? localStorage.removeItem(key) : localStorage.setItem(key, previous);
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
     state.records = records;
     return true;
   } catch {
-    const message = "未保存，请允许浏览器存储或释放空间后重试";
+    let message = "未保存，请检查本地记录、浏览器存储权限和剩余空间";
+    try {
+      if (undo) undo();
+    } catch {
+      message = "申请未保存，时间线回退失败，请检查浏览器存储权限并核对最近一条记录";
+    }
     setSyncStatus(message, "error");
+    const error = document.querySelector("#record-error");
+    error.textContent = message;
+    error.hidden = false;
     showToast(message);
     return false;
   }
@@ -104,6 +144,9 @@ function setSyncStatus(message, status = "") {
 
 function configureAccessMode() {
   document.body.classList.toggle("read-only", !CAN_EDIT);
+  document.querySelector("#record-notice").textContent = IS_OFFLINE
+    ? "保存后，可在公司名称下方打开「进度与复盘」。"
+    : "此表单全部内容将同步至 GitHub。私人面试笔记请写入「进度与复盘」。";
   if (IS_OFFLINE) {
     document.querySelector(".subtitle").textContent = "离线模式 · 记录只保存在此浏览器，请定期导出 CSV。";
   }
@@ -155,7 +198,10 @@ function render() {
       : `<span class="read-only-label">只读</span>`;
     return `
     <tr>
-      <td class="company-cell" title="${escapeHtml(record.company)}">${escapeHtml(record.company)}</td>
+      <td class="company-cell" title="${escapeHtml(record.company)}">
+        <span class="company-name">${escapeHtml(record.company)}</span>
+        ${CAN_EDIT ? `<button type="button" class="journey-link" data-action="journey" data-id="${escapeHtml(record.id)}">进度与复盘 ›</button>` : ""}
+      </td>
       <td class="role-cell" title="${escapeHtml(record.role)}">${escapeHtml(record.role)}</td>
       <td>${escapeHtml(record.type)}</td>
       <td><span class="status-pill status-${escapeHtml(record.status)}">${escapeHtml(record.status)}</span></td>
@@ -189,6 +235,7 @@ function localDate() {
 
 function openForm(record = null) {
   elements.form.reset();
+  document.querySelector("#record-error").hidden = true;
   document.querySelector("#record-id").value = record?.id || "";
   document.querySelector("#dialog-title").textContent = record ? "编辑投递记录" : "添加投递记录";
   if (record) {
@@ -214,7 +261,7 @@ async function handleSubmit(event) {
   const next = state.records.slice();
   if (existingIndex >= 0) next[existingIndex] = record;
   else next.unshift(record);
-  if (!storeChanges(next)) return;
+  if (!storeChanges(next, record)) return;
   elements.dialog.close();
   await finishChange(existingIndex >= 0 ? "记录已更新" : "记录已添加");
 }
@@ -226,9 +273,18 @@ function requestDelete(id) {
 
 async function confirmDelete() {
   if (!storeChanges(state.records.filter((record) => record.id !== state.pendingDeleteId))) return;
+  localStorage.removeItem(journeyKey(state.pendingDeleteId));
   state.pendingDeleteId = null;
   elements.deleteDialog.close();
   await finishChange("记录已删除");
+}
+
+function downloadFile(blob, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(link.href);
 }
 
 function exportCsv() {
@@ -236,13 +292,129 @@ function exportCsv() {
   const keys = ["company", "role", "type", "status", "date", "progress", "location", "website", "notes"];
   const rows = filteredRecords().map((record) => keys.map((key) => `"${String(record[key] || "").replaceAll('"', '""')}"`).join(","));
   const blob = new Blob(["\ufeff" + [headers.join(","), ...rows].join("\r\n")], { type: "text/csv;charset=utf-8" });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = `秋招投递记录-${localDate()}.csv`;
-  link.click();
-  URL.revokeObjectURL(link.href);
+  downloadFile(blob, `秋招投递记录-${localDate()}.csv`);
   showToast(`已导出 ${rows.length} 条记录`);
 }
+
+let journey;
+
+function showJourneyError(message) {
+  elements.journeyError.textContent = message;
+  elements.journeyError.hidden = false;
+  elements.journeyError.scrollIntoView({ block: "nearest" });
+}
+
+function renderJourney() {
+  elements.review.hidden = true;
+  elements.journeyError.hidden = true;
+  const list = document.querySelector("#journey-list");
+  // New entries are prepended, so equal dates remain in reverse creation order.
+  list.innerHTML = journey.entries.slice().sort((a, b) => b.date.localeCompare(a.date)).map(entry => {
+    const review = entry.kind === "review";
+    const detail = review ? entry.notes : entry.progress;
+    return `<li class="${review ? "review-entry" : ""}">
+      <div class="entry-heading">
+        <time>${escapeHtml(entry.date || "此前记录 · 日期未知")}</time>
+        ${review ? `<div class="row-actions">
+          <button type="button" class="text-button" data-action="edit-review" data-id="${escapeHtml(entry.id)}">编辑</button>
+          <button type="button" class="text-button delete" data-action="delete-review" data-id="${escapeHtml(entry.id)}">删除</button>
+        </div>` : ""}
+      </div>
+      <strong>${review ? "面试复盘 · " + escapeHtml(entry.round) : escapeHtml(entry.status)}</strong>
+      ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
+      ${review && entry.next ? `<p class="next-step">下次准备 · ${escapeHtml(entry.next)}</p>` : ""}
+    </li>`;
+  }).join("");
+  if (!journey.entries.length) list.textContent = "暂无历史记录。保存状态变更或面试复盘后会显示在这里。";
+}
+
+function openJourney(record) {
+  if (!CAN_EDIT || !record) return;
+  document.querySelector("#journey-title").textContent = `${record.company} · ${record.role}`;
+  const dateLabel = record.status === "待投递" ? "计划日期" : "投递日期";
+  document.querySelector("#journey-status").textContent =
+    `当前 · ${record.status}${record.date ? `　${dateLabel} ${record.date}` : ""}`;
+  document.querySelector("#journey-progress").textContent = record.progress || "";
+  elements.journey.showModal();
+  try {
+    journey = { record, entries: readJourney(record.id) };
+    renderJourney();
+  } catch {
+    elements.journey.close();
+    showToast("无法读取本地时间线，已保留原数据");
+  }
+}
+
+function openReview(entry) {
+  elements.review.reset();
+  elements.review.hidden = false;
+  elements.review.dataset.id = entry?.id || "";
+  const date = document.querySelector("#review-date");
+  date.max = localDate();
+  date.value = entry?.date || date.max;
+  for (const key of ["round", "notes", "next"]) {
+    document.querySelector(`#review-${key}`).value = entry?.[key] || "";
+  }
+  document.querySelector("#review-round").focus();
+}
+
+function saveJourney(entries) {
+  if (!CAN_EDIT) return;
+  try {
+    const id = journey.record.id;
+    if (JSON.stringify(readJourney(id)) !== JSON.stringify(journey.entries)) {
+      showJourneyError("时间线已在其他页面更新。请先复制正在填写的文字，重新打开后再保存。");
+      return;
+    }
+    localStorage.setItem(journeyKey(id), JSON.stringify(entries));
+  } catch {
+    showJourneyError("复盘未保存，请检查浏览器存储权限和剩余空间。");
+    return;
+  }
+  journey.entries = entries;
+  renderJourney();
+}
+
+elements.review.addEventListener("submit", event => {
+  event.preventDefault();
+  const id = elements.review.dataset.id;
+  const entry = { id: id || crypto.randomUUID(), kind: "review" };
+  for (const key of ["date", "round", "notes", "next"]) {
+    entry[key] = document.querySelector(`#review-${key}`).value.trim();
+  }
+  if (!entry.round || !entry.notes) {
+    showJourneyError("请填写面试轮次和复盘内容。");
+    return;
+  }
+  saveJourney(id
+    ? journey.entries.map(item => item.id === id ? entry : item)
+    : [entry, ...journey.entries]);
+});
+
+function canCloseJourney() {
+  return elements.review.hidden || confirm("放弃当前未保存的复盘？");
+}
+
+elements.journey.addEventListener("click", event => {
+  const button = event.target.closest("[data-action]");
+  if (!CAN_EDIT || !button) return;
+  const { action, id } = button.dataset;
+  if (action === "close-journey" && canCloseJourney()) elements.journey.close();
+  if (action === "cancel-review") renderJourney();
+  if (action === "add-review") openReview();
+  if (action === "edit-review") openReview(journey.entries.find(item => item.id === id));
+  if (action === "delete-review" && confirm("删除这条面试复盘？该操作无法撤销。")) {
+    saveJourney(journey.entries.filter(item => item.id !== id));
+  }
+  if (action === "export-journey") {
+    downloadFile(new Blob([JSON.stringify(journey, null, 2)], { type: "application/json" }),
+      `私密复盘-${journey.record.company}-${localDate()}.json`);
+  }
+});
+
+elements.journey.addEventListener("cancel", event => {
+  if (!canCloseJourney()) event.preventDefault();
+});
 
 let toastTimer;
 function showToast(message) {
@@ -257,6 +429,7 @@ document.addEventListener("click", (event) => {
   if (!target) return;
   const { action, id } = target.dataset;
   if (action === "add") openForm();
+  if (action === "journey") openJourney(state.records.find(record => record.id === id));
   if (action === "edit") openForm(state.records.find((record) => record.id === id));
   if (action === "delete") requestDelete(id);
   if (action === "close") elements.dialog.close();

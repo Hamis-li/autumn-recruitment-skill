@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f5f7fb" />
     <title>秋招进度追踪</title>
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=16" />
   </head>
   <body>
     <main class="page-shell">
@@ -130,7 +130,9 @@
           <label>工作地点 <input id="location" name="location" maxlength="30" placeholder="例如：上海" /></label>
           <label class="full-width">投递入口 <input id="website" name="website" type="text" maxlength="300" placeholder="https://... 或邮件投递" /></label>
           <label class="full-width">面试进展 <input id="progress" name="progress" maxlength="80" placeholder="例如：完成一面，等待二面通知" /></label>
-          <label class="full-width">备注 <textarea id="notes" name="notes" maxlength="200" rows="3" placeholder="记录内推人、截止日期或其他信息"></textarea></label>
+          <label class="full-width">备注 <textarea id="notes" name="notes" maxlength="200" rows="3" placeholder="记录截止日期或其他信息"></textarea></label>
+          <p class="full-width privacy-note" id="record-notice"></p>
+          <p class="full-width save-error" id="record-error" role="alert" hidden></p>
         </div>
         <div class="dialog-actions">
           <button class="secondary-button" type="button" data-action="close">取消</button>
@@ -139,10 +141,47 @@
       </form>
     </dialog>
 
+    <dialog id="journey-dialog" aria-labelledby="journey-title">
+      <div class="dialog-header">
+        <div>
+          <p class="dialog-kicker">进度与复盘</p>
+          <h2 id="journey-title"></h2>
+        </div>
+        <button class="icon-button" type="button" data-action="close-journey" aria-label="关闭">×</button>
+      </div>
+      <div class="journey-content">
+        <div class="journey-current">
+          <strong id="journey-status"></strong>
+          <p id="journey-progress"></p>
+        </div>
+        <p class="privacy-note">时间线和复盘仅保存在此浏览器，不会同步到 GitHub 或写入普通 CSV。私密副本包含复盘原文，请妥善保管。</p>
+        <p class="save-error" id="journey-error" role="alert" hidden></p>
+        <div class="journey-actions">
+          <button class="primary-button" type="button" data-action="add-review">＋ 写复盘</button>
+          <button class="secondary-button" type="button" data-action="export-journey">下载私密副本</button>
+        </div>
+        <form id="review-form" hidden>
+          <div class="form-grid">
+            <label>面试日期<input type="date" id="review-date" required /></label>
+            <label>面试轮次<input id="review-round" maxlength="40" required placeholder="如 技术一面" /></label>
+            <label class="full-width">问题与表现<textarea rows="4" id="review-notes" maxlength="4000" required placeholder="被问了什么？你如何作答？哪些地方可以改进？"></textarea></label>
+            <label class="full-width">下次准备（选填）<textarea rows="2" id="review-next" maxlength="2000" placeholder="下次面试前要补足的知识或案例"></textarea></label>
+          </div>
+          <div class="dialog-actions">
+            <button class="secondary-button" data-action="cancel-review" type="button">取消</button>
+            <button class="primary-button" type="submit">保存复盘</button>
+          </div>
+        </form>
+        <h3>进度时间线</h3>
+        <p class="privacy-note">状态与进展按保存日记录，复盘按面试日期排列。补写复盘不会更改当前状态。</p>
+        <ol id="journey-list"></ol>
+      </div>
+    </dialog>
+
     <dialog id="delete-dialog" class="confirm-dialog">
       <div class="confirm-icon" aria-hidden="true">!</div>
       <h2>删除这条记录？</h2>
-      <p>删除后无法恢复，但不会影响其他投递记录。</p>
+      <p>将同时删除本浏览器内该岗位的时间线和面试复盘，删除后无法恢复。</p>
       <div class="dialog-actions">
         <button class="secondary-button" type="button" data-action="cancel-delete">取消</button>
         <button id="confirm-delete" class="danger-button" type="button">确认删除</button>
@@ -150,6 +189,6 @@
     </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=15"></script>
+    <script src="app.js?v=16"></script>
   </body>
 </html>
