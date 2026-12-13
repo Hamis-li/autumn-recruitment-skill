@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+
+# Local tracker downloads and the report examples in README.md
+秋招投递记录-*.csv
+私密复盘-*.json
+投递记录.csv
+投递战绩报告.html

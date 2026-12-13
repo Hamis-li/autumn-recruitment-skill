@@ -133,6 +133,7 @@ async function check(browser) {
   assert.equal(await page.locator('[data-action="add"]:visible').count(), 0);
   assert.equal(await page.locator('[data-action="edit"], [data-action="delete"]').count(), 0);
   assert.equal(await page.locator(journey).count(), 0);
+  assert.ok(!await page.isVisible("#private-tools"));
 
   // This localhost URL is intercepted too, so no real GitHub update is possible.
   let posted;
@@ -151,6 +152,15 @@ async function check(browser) {
   await addReview(page, privateText);
   assert.equal(posted, undefined);
   await page.click(closeJourney);
+  await page.click('[data-panel="reviews"]');
+  assert.match(await page.innerText("#review-summary"), /1 条复盘/);
+  await page.click("#close-insights");
+  await page.click('[data-panel="jd"]');
+  await page.fill("#jd-text", "必备技能 Python");
+  await page.fill("#resume-text", "私密简历 Python");
+  await page.click('#jd-form [type="submit"]');
+  await page.click("#close-insights");
+  assert.equal(posted, undefined);
   await page.locator('[data-action="edit"]').first().click();
   await page.fill("#notes", "local test");
   await page.fill("#progress", "收到反馈");
@@ -158,6 +168,7 @@ async function check(browser) {
   await page.locator('#sync-status[data-status="synced"]').waitFor();
   assert.equal(posted.filter(record => record.notes === "local test").length, 1);
   assert.ok(!JSON.stringify(posted).includes("私密复盘"));
+  assert.ok(!JSON.stringify(posted).includes("私密简历"));
   await page.reload();
   await page.locator(journey).first().click();
   assert.ok((await list.textContent()).includes(privateText));
@@ -166,11 +177,130 @@ async function check(browser) {
   assert.deepEqual(errors, []);
 }
 
+async function checkInsights(browser) {
+  const page = await browser.newPage({ viewport: { width: 1350, height: 820 } });
+  page.setDefaultTimeout(5000);
+  const unexpected = [];
+  page.on("pageerror", error => unexpected.push(error.message));
+  page.on("request", request => { if (!request.url().startsWith("file:")) unexpected.push(request.url()); });
+  await page.goto(pathToFileURL(path.join(root, "index.html")).href);
+  const before = await page.evaluate(() => {
+    const key = "autumn-recruitment-offline-v1";
+    const records = ["Offer", "已结束", "Offer", "已投递", "待投递"].map((status, i) => ({
+      id: String(i), company: "演示公司" + i, role: "数据分析", status,
+      type: i === 1 ? "实习" : "校招", date: "", progress: "", website: "", location: "", notes: ""
+    }));
+    localStorage.setItem(key, JSON.stringify(records));
+    function save(i, entries) {
+      localStorage.setItem(key + ":journey:" + i, JSON.stringify(entries.map(entry =>
+        typeof entry === "string" ? { kind: "status", status: entry, date: "2026-09-02" } : entry)));
+    }
+    save(0, [
+      { id: "r1", kind: "review", date: "2026-09-01", round: "技术一面", notes: "私密 <题目>", next: "补项目证据" },
+      "Offer", "已投递", "已投递"
+    ]);
+    save(1, [
+      { id: "r2", kind: "review", date: "2026-09-03", round: "业务面", notes: "讨论业务目标" },
+      "已结束", "面试中", "笔试中", { kind: "status", status: "已投递", date: "" }
+    ]);
+    // This one started a new application after an interview. Do not count that earlier interview as later.
+    save(3, ["已投递", "一面中", "自定义轮次"]);
+    localStorage.setItem(key + ":journey:4", "bad data");
+    return { ...localStorage };
+  });
+  await page.reload();
+  const open = panel => page.click(`[data-panel="${panel}"]`);
+  const close = () => page.click("#close-insights");
+  const desktopCount = page.locator("#stage-counts strong");
+  const rates = page.locator("#conversion-rates strong");
+  await open("funnel");
+  assert.deepEqual(await desktopCount.allTextContents(), ["1 条", "3 条", "1 条", "2 条", "0 条", "2 条", "1 条"]);
+  assert.deepEqual(await rates.allTextContents(), ["33.3%", "33.3%", "33.3%"]);
+  assert.match(await page.innerText("#insights-scope"), /2 条仅有当前状态/);
+  assert.match(await page.innerText("#insights-error"), /1 份时间线/);
+  assert.match(await page.innerText("#insights-error"), /1 项申请含未识别的状态/);
+  await page.click('#stage-counts [data-stage="Offer"] summary');
+  const members = await page.locator('#stage-counts [data-stage="Offer"] li').allTextContents();
+  assert.deepEqual(members, ["演示公司0 · 数据分析", "演示公司2 · 数据分析"]);
+  await close();
+  await page.selectOption("#type-filter", "实习");
+  await open("funnel");
+  assert.deepEqual(await rates.allTextContents(), ["100.0%", "100.0%", "0.0%"]);
+  assert.ok(!await page.isVisible("#insights-error"));
+  await close();
+  await open("reviews");
+  assert.match(await page.innerText("#review-summary"), /1 条复盘 · 1 项申请/);
+  await close();
+  await page.selectOption("#type-filter", "all");
+  await page.fill("#search-input", "没有匹配项");
+  await open("funnel");
+  assert.deepEqual(await rates.allTextContents(), ["—", "—", "—"]);
+  await close();
+  await page.fill("#search-input", "");
+
+  const summary = page.locator("#jd-summary");
+  const noOverflow = async () => {
+    assert.equal(await page.locator("#insights-dialog").evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  };
+  for (const width of [1350, 360]) {
+    await page.setViewportSize({ width, height: 750 });
+    await open("funnel");
+    await noOverflow();
+    await close();
+    await open("reviews");
+    assert.match(await page.innerText("#review-summary"), /2 条复盘 · 2 项申请 · 1 条有下次准备/);
+    assert.deepEqual(await page.locator(".review-card time").allTextContents(), ["2026-09-03", "2026-09-01"]);
+    await page.selectOption("#round-filter", "业务面");
+    await page.check("#only-preparation");
+    assert.match(await page.innerText("#review-summary"), /0 条复盘/);
+    await page.selectOption("#round-filter", "");
+    assert.match(await page.innerText("#review-summary"), /1 条复盘/);
+    await page.click(".review-card summary");
+    assert.match(await page.innerText("#review-results"), /私密 <题目>/);
+    await noOverflow();
+    await page.click("[data-open-record]");
+    assert.match(await page.innerText("#journey-title"), /演示公司0/);
+    await page.click('[data-action="close-journey"]');
+    await page.waitForFunction(() => !document.querySelector("#review-results").textContent);
+
+    await open("jd");
+    await page.fill("#jd-text", "必备技能：\nＰｙｔｈｏｎ、SQL\n\n加分项：\nK8s、QGIS\nJava 或 Go\n不要求英语");
+    await page.fill("#resume-text", "私密经历，使用Python做项目。\n不会SQL。\n部署 Kubernetes、QGIS，使用 MySQL。");
+    await page.click('#jd-form [type="submit"]');
+    assert.match(await summary.innerText(), /75\.0%（3\/4） · 必备词覆盖率 50\.0%（1\/2）/);
+    assert.match(await page.locator(".jd-term").first().innerText(), /SQL[\s\S]+请核对简历第 2 行/);
+    await noOverflow();
+    await page.fill("#jd-text", "超出词表的新词");
+    assert.equal(await summary.textContent(), "");
+    await page.click('#jd-form [type="submit"]');
+    assert.match(await summary.innerText(), /未识别/);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector("#resume-text").value);
+    await open("jd");
+    assert.equal(await page.inputValue("#jd-text"), "");
+    await page.fill("#jd-text", "Go 或 Java");
+    await page.fill("#resume-text", "Django、JavaScript");
+    await page.click('#jd-form [type="submit"]');
+    assert.match(await summary.innerText(), /覆盖率 —/);
+    assert.equal(await page.locator(".jd-term .found").count(), 0);
+    await page.click('#jd-form [type="reset"]');
+    assert.equal(await page.inputValue("#resume-text"), "");
+    await close();
+  }
+  assert.deepEqual(await page.evaluate(() => ({ ...localStorage })), before);
+  const csv = await downloadText(page, "#export-button");
+  assert.ok(!csv.includes("私密") && !csv.includes("补项目证据"));
+  assert.deepEqual(unexpected, []);
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     await check(browser);
-    console.log("Offline editing, mobile timeline, private reviews, CSV, storage failure and sync isolation passed");
+    await checkInsights(browser);
+    console.log("Tracker, observed funnel, review summary, JD checks and privacy passed on desktop and mobile");
   } finally {
     await browser.close();
   }

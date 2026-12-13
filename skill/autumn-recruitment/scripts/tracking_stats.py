@@ -5,7 +5,7 @@
 
 功能：
   - 两级状态系统（待投递 → 测评 → 面试 → offer / 挂）
-  - 转化漏斗分析（六层漏斗 + 各阶段转化率）
+  - 当前状态分布及六层累计进度估算
   - 投递效率分析（按周/月趋势）
   - 去重检查
   - HTML 可视化报告（--html 参数）
@@ -57,7 +57,7 @@ STATUS_TO_GROUP = {
     "三面挂": "未通过·挂",
     "HR面挂": "未通过·挂",
     "终面挂": "未通过·挂",
-    "放弃": "未通过·挂",
+    "放弃": "已结束",
     # Offer
     "Offer": "Offer",
     "已接Offer": "Offer",
@@ -151,7 +151,7 @@ def analyze(records):
         group_counter[get_group(status)] += 1
 
     # --- 漏斗分析 ---
-    # 按最远进度倒推，越过某个阶段的记录也计入该层。
+    # 保留旧版累计进度口径供历史对照。CSV 不含状态变更，无法恢复真实的跨阶段转化。
     def count(*statuses):
         return sum(status_counter[s] for s in statuses)
 
@@ -159,7 +159,8 @@ def analyze(records):
     applied = total - group_counter["待投递"] - group_counter["未分类"]
     offer = group_counter["Offer"]
     final_round = offer + count("HR面", "终面", "HR面挂", "终面挂")
-    interview = final_round + count("一面", "二面", "三面", "一面中", "面试中", "一面挂", "二面挂", "三面挂")
+    current_interview = count("一面", "二面", "三面", "一面中", "面试中", "HR面", "终面")
+    interview = current_interview + offer + count("一面挂", "二面挂", "三面挂", "HR面挂", "终面挂")
     assessment = interview + count("待测评·笔试", "笔试中", "测评中", "已测评", "测评挂", "笔试挂")
     rejected = group_counter.get("未通过·挂", 0)
 
@@ -198,29 +199,22 @@ def analyze(records):
     # --- 时间趋势（按周） ---
     weekly = defaultdict(int)
     monthly = defaultdict(int)
+    missing_dates = 0
     for r in records:
         date_str = r["_date"]
-        if not date_str or get_group(r["_status"]) in ("待投递", "未分类"):
+        if get_group(r["_status"]) in ("待投递", "未分类"):
             continue
-        try:
-            # 尝试多种日期格式
-            for fmt in ["%Y-%m-%d", "%Y/%m/%d", "%Y.%m.%d", "%m/%d"]:
-                try:
-                    dt = datetime.strptime(date_str, fmt)
-                    # 如果只有月日，补当年
-                    if fmt == "%m/%d":
-                        dt = dt.replace(year=datetime.now().year)
-                    break
-                except ValueError:
-                    continue
-            else:
+        # 旧表可能只有月日，不能把历史申请归入运行脚本的年份。
+        for fmt in ["%Y-%m-%d", "%Y/%m/%d", "%Y.%m.%d"]:
+            try:
+                dt = datetime.strptime(date_str, fmt)
+            except ValueError:
                 continue
-            week_key = dt.strftime("%Y-W%W")
-            month_key = dt.strftime("%Y-%m")
-            weekly[week_key] += 1
-            monthly[month_key] += 1
-        except Exception:
-            continue
+            weekly[dt.strftime("%Y-W%W")] += 1
+            monthly[dt.strftime("%Y-%m")] += 1
+            break
+        else:
+            missing_dates += 1
 
     return {
         "total": total,
@@ -230,6 +224,8 @@ def analyze(records):
         "offer": offer,
         "rejected": rejected,
         "interview": interview,
+        "current_interview": current_interview,
+        "missing_dates": missing_dates,
         "assessment": assessment,
         "applied": applied,
         "target": target,
@@ -254,12 +250,15 @@ def print_report(data):
     print()
 
     print(f"  📊 目标总数：{data['total']} 条")
-    print(f"  📤 已投递：{data['applied']} 条  |  🎤 面试及以后：{data['interview']} 条  |  ✅ Offer：{data['offer']} 条  |  ❌ 挂：{data['rejected']} 条")
+    print(f"  🎤 当前面试：{data['current_interview']} 条  |  ✅ Offer：{data['offer']} 条  |  ❌ 未通过：{data['rejected']} 条")
+    if data["missing_dates"]:
+        print(f"  {data['missing_dates']} 条申请缺少完整有效的投递日期，未计入时间趋势。")
     print()
 
     # --- 转化漏斗 ---
     print("─" * 60)
-    print("  📈 转化漏斗分析")
+    print("  📈 累计进度估算")
+    print("  CSV 只有当前状态，按旧口径将 Offer 计入所有前序阶段。实际路径请查看跟踪器的投递漏斗。")
     print("─" * 60)
     print()
 
@@ -270,14 +269,13 @@ def print_report(data):
         indent = "  " * i
         print(f"  {indent}{stage['name']:<8} {stage['count']:>3} 条 ({stage['rate_top']:>5.1f}%) {bar}")
         if i > 0 and stage["count"] > 0:
-            print(f"  {indent}         ↑ 上一层转化率 {stage['rate_prev']:.1f}%")
+            print(f"  {indent}         占上层估算数量的 {stage['rate_prev']:.1f}%")
     print()
 
     # --- 关键指标 ---
     overall_offer_rate = data["funnel"][-1]["rate_top"]
-    interview_offer_rate = data["offer"] / data["interview"] * 100 if data["interview"] > 0 else 0
-    print(f"  整体 Offer 率：{overall_offer_rate:.1f}%（目标投递 → Offer）")
-    print(f"  面试 Offer 率：{interview_offer_rate:.1f}%（面试 → Offer）")
+    if data["total"]:
+        print(f"  当前 Offer 占全部记录的 {overall_offer_rate:.1f}%")
     print()
 
     # --- 挂的原因分析 ---
@@ -350,7 +348,7 @@ def print_report(data):
     if data["total"] == 0:
         print("  还没有投递记录，赶紧行动起来！")
     elif overall_offer_rate == 0 and data["interview"] == 0:
-        print("  ⚠️ 目前还没有面试，可能需要：")
+        print("  CSV 暂无面试标记，请先核对记录是否完整。")
         print("  1. 加快投递速度，增加投递数量")
         print("  2. 优化简历，提高匹配度")
         print("  3. 多找内推渠道，提升简历通过率")
@@ -511,12 +509,12 @@ def generate_html(data, output_path):
 
   <div class="stats-row">
     <div class="stat-card orange">
-      <div class="num">{data['applied']}</div>
-      <div class="label">已投递</div>
+      <div class="num">{data['total']}</div>
+      <div class="label">全部记录</div>
     </div>
     <div class="stat-card blue">
-      <div class="num">{data['interview']}</div>
-      <div class="label">面试及以后</div>
+      <div class="num">{data['current_interview']}</div>
+      <div class="label">当前面试</div>
     </div>
     <div class="stat-card green">
       <div class="num">{data['offer']}</div>
@@ -529,14 +527,15 @@ def generate_html(data, output_path):
   </div>
 
   <div class="section">
-    <h2>📈 转化漏斗</h2>
-    <div class="funnel" id="funnel"></div>
-  </div>
-
-  <div class="section">
     <h2>📋 各状态分布</h2>
     <div class="bar-chart" id="status-chart"></div>
   </div>
+
+  <details class="section">
+    <summary>累计进度估算（旧版口径）</summary>
+    <p>CSV 只有当前状态。此处将 Offer 计入前序阶段，无法判断是否实际参加过笔试或面试。实际路径请查看跟踪器的投递漏斗。</p>
+    <div class="funnel" id="funnel"></div>
+  </details>
 
   <div class="section">
     <h2>🏭 行业分布 Top 10</h2>
@@ -545,6 +544,7 @@ def generate_html(data, output_path):
 
   <div class="section">
     <h2>📅 每周投递趋势</h2>
+    <p>{data['missing_dates']} 条申请缺少完整有效的投递日期，未计入时间趋势。</p>
     <div class="bar-chart" id="weekly-chart"></div>
   </div>
 
@@ -586,7 +586,7 @@ funnelData.forEach((stage, i) => {{
   if (i > 0) {{
     const rateDiv = document.createElement('div');
     rateDiv.className = 'funnel-rate';
-    rateDiv.textContent = `↑ 上一层转化率 ${{stage.rate_prev.toFixed(1)}}%`;
+    rateDiv.textContent = funnelData[i-1].count ? `占上层估算数量的 ${{stage.rate_prev.toFixed(1)}}%` : '无上层记录';
     rateDiv.style.width = width + '%';
     funnelEl.appendChild(rateDiv);
   }}
@@ -639,7 +639,7 @@ if (offerCount === 0 && interviewCount === 0) {{
     <div class="suggestions">
       <h3>⚡ 加快投递节奏</h3>
       <ul>
-        <li>目前还没有面试，先把投递量提上来</li>
+        <li>CSV 暂无面试标记，请先核对记录是否完整。</li>
         <li>优化简历，针对不同岗位调整关键词</li>
         <li>多渠道投递：官网 + 招聘平台 + 内推</li>
       </ul>

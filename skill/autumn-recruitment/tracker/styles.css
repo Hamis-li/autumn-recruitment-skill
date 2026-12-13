@@ -133,12 +133,66 @@ dialog::backdrop { background: rgba(22, 30, 45, .45); backdrop-filter: blur(3px)
 #review-form .dialog-actions { padding: 0; }
 .journey-content:has(#review-form:not([hidden])) .journey-actions, #review-form:not([hidden]) ~ * { display: none; }
 
+.private-tools { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.private-tools button { padding: 10px 15px; border: 0; border-radius: 9px; background: #eef5ff; color: #1858ae; font-size: 14px; font-weight: 650; }
+.private-tools button:hover { background: #dfeeff; }
+.private-tools span { margin-left: auto; font-size: 12px; color: #64748b; }
+#insights-dialog { width: min(760px, calc(100% - 28px)); max-height: 90dvh; overflow-wrap: anywhere; }
+#insights-dialog .dialog-header { position: sticky; top: 0; background: white; z-index: 1; }
+.insights-content { padding: 20px 28px 26px; font-size: 14px; line-height: 1.6; }
+.insights-content h3 { font-size: 16px; margin: 18px 0 4px; }
+.insights-content summary { cursor: pointer; }
+#stage-counts { margin-top: 14px; }
+.stage { border-top: 1px solid var(--line); }
+.stage summary { display: grid; grid-template-columns: 104px 1fr 64px 64px; align-items: center; text-align: right; min-height: 44px; }
+.stage summary span:first-child { text-align: left; }
+.stage summary span:first-child::before { content: "▸"; margin-right: 6px; color: #6486b6; }
+.stage[open] summary span:first-child::before { content: "▾"; }
+.stage summary:hover { color: var(--blue); }
+.stage-track { border-radius: 12px; background: #edf2f8; }
+.stage-track i { display: block; height: 9px; border-radius: inherit; background: #477ed4; }
+.stage[data-stage="Offer"] i { background: #28835f; }
+.stage[data-stage="已结束"] i { background: #8b98ac; }
+.stage ul, .stage p { margin: 0 0 12px; padding-left: 28px; color: #52647e; }
+.conversion-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.conversion-grid article { padding: 14px; background: #f1f6fe; border-radius: 10px; color: #45618c; }
+.conversion-grid strong { display: block; color: #204f96; font-size: 22px; }
+.review-filters, .review-filters label, .jd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.review-filters { margin: 16px 0; }
+.review-filters select { width: 180px; }
+.review-filters input { width: 18px; height: 18px; }
+.review-card { margin-top: 14px; border-radius: 12px; border: 1px solid var(--line); padding: 16px; }
+.review-card div { font-size: 12px; color: #52647e; }
+.review-card h3 { margin: 5px 0; }
+.review-card p { white-space: pre-wrap; line-height: 1.7; }
+.review-card > p { padding: 8px 12px; border-radius: 8px; color: #226b50; background: #eef8f3; }
+.review-card .journey-link { font-size: 14px; margin-top: 6px; }
+#jd-form .form-grid { padding: 14px 0; }
+#jd-form label { min-width: 0; }
+#jd-form textarea { font-size: 14px; font-weight: 400; line-height: 1.6; }
+.jd-actions { margin-bottom: 12px; }
+#jd-summary, #review-summary { color: #2457a1; font-weight: 600; }
+.jd-term { display: grid; grid-template-columns: 66px 1fr 1fr 1.4fr; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); color: #52647e; }
+.jd-term strong { color: #233350; }
+.jd-term .found { color: #166c4c; }
+.jd-term .missing { color: #965311; }
+
 @media (max-width: 1050px) {
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
   .toolbar { align-items: flex-start; flex-direction: column; }
   .toolbar-actions { align-self: flex-end; }
 }
 @media (max-width: 680px) {
+  .private-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px 14px; }
+  .private-tools button { padding: 0 4px; min-height: 44px; font-size: 13px; }
+  .private-tools span { grid-column: 1 / -1; margin-left: 0; font-size: 11px; }
+  .insights-content { padding: 16px; }
+  .stage summary { grid-template-columns: 88px 1fr 47px 53px; font-size: 13px; }
+  .conversion-grid { gap: 6px; }
+  .conversion-grid article { padding: 9px; font-size: 12px; }
+  .conversion-grid strong { font-size: 17px; }
+  .jd-term { grid-template-columns: 88px 1fr; font-size: 13px; }
+  #jd-form textarea { font-size: 16px; }
   .page-shell { width: min(100% - 28px, 1500px); padding: 28px 0 40px; }
   .page-header { align-items: center; margin-bottom: 24px; }
   .subtitle { font-size: 13px; }

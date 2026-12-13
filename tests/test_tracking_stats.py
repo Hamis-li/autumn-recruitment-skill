@@ -68,6 +68,19 @@ class TrackingStatsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "公司或岗位"):
             self.load("姓名,日期\n甲,2026-09-01\n")
 
+    def test_snapshot_does_not_invent_interviews_rejections_or_years(self):
+        rows = self.load("公司,状态,投递日期\n甲,Offer,09/01\n乙,放弃,2026-02-29\n丙,面试中,2026.09.01\n")
+        data = stats.analyze(rows)
+        self.assertEqual(data["current_interview"], 1)
+        self.assertEqual(data["rejected"], 0)
+        self.assertEqual(data["group_counter"]["已结束"], 1)
+        self.assertEqual(data["missing_dates"], 2)
+        self.assertEqual(data["monthly"], {"2026-09": 1})
+        report = stats.generate_html(data, self.folder / "report.html").read_text(encoding="utf-8")
+        self.assertIn("累计进度估算", report)
+        self.assertIn("CSV 只有当前状态", report)
+        self.assertNotIn("上一层转化率", report)
+
 
 if __name__ == "__main__":
     unittest.main()
