@@ -62,6 +62,9 @@ tbody tr { transition: background .15s ease; }
 tbody tr:hover { background: #fafcff; }
 th:nth-child(1) { width: 11%; } th:nth-child(2) { width: 13%; } th:nth-child(3) { width: 6%; } th:nth-child(4) { width: 8%; } th:nth-child(5) { width: 10%; } th:nth-child(6) { width: 15%; } th:nth-child(7) { width: 8%; } th:nth-child(8) { width: 9%; } th:nth-child(9) { width: 12%; } th:nth-child(10) { width: 100px; }
 .company-cell { color: #20293b; font-weight: 700; }
+.company-name { display: block; overflow: hidden; text-overflow: ellipsis; }
+.journey-link { padding: 5px 0; color: var(--blue); background: none; border: 0; font-size: 12px; font-weight: 600; }
+.journey-link:hover { text-decoration: underline; }
 .role-cell { color: #364055; font-weight: 600; }
 .status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: #f0f2f5; color: #5e6675; font-size: 12px; font-weight: 650; }
 .status-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .75; }
@@ -106,6 +109,30 @@ dialog::backdrop { background: rgba(22, 30, 45, .45); backdrop-filter: blur(3px)
 .toast { position: fixed; right: 28px; bottom: 28px; z-index: 20; padding: 12px 18px; border-radius: 10px; color: #fff; background: #202a3c; box-shadow: 0 10px 30px rgba(15,25,45,.2); font-size: 13px; transform: translateY(20px); opacity: 0; pointer-events: none; transition: .25s ease; }
 .toast.show { transform: translateY(0); opacity: 1; }
 
+.privacy-note, .save-error { font-size: 13px; line-height: 1.65; margin: 0; color: #555f74; }
+.save-error { color: #a52626; }
+#journey-dialog { overflow-wrap: anywhere; max-height: 88dvh; }
+#journey-dialog .icon-button { flex: none; }
+.journey-content { padding: 18px 28px 24px; }
+.journey-current { background: #eef5ff; padding: 13px 16px; border-radius: 12px; font-size: 14px; color: #2457a1; margin-bottom: 14px; }
+.journey-current p { margin: 4px 0 0; color: #384b64; }
+.journey-actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+.journey-content h3 { margin: 22px 0 5px; font-size: 16px; }
+#journey-list { list-style: none; padding: 0; margin: 18px 0 0 5px; font-size: 14px; color: #4f5e77; }
+#journey-list li { border-left: 2px solid #dfe8f6; padding: 0 0 20px 18px; position: relative; }
+#journey-list li:last-child { border-color: transparent; padding-bottom: 0; }
+#journey-list li::before { content: ""; position: absolute; top: 6px; left: -6px; width: 10px; height: 10px; border-radius: 50%; background: #7793bd; }
+#journey-list li.review-entry::before { background: #22825c; }
+#journey-list strong { color: #233350; }
+#journey-list p { white-space: pre-wrap; line-height: 1.65; margin: 5px 0 0; }
+#journey-list .next-step { padding: 8px 12px; background: #eef8f3; border-radius: 8px; color: #226b50; }
+.entry-heading { display: flex; align-items: baseline; justify-content: space-between; min-height: 22px; }
+.entry-heading time { color: #64748b; font-size: 12px; }
+.entry-heading .row-actions { margin-top: -7px; }
+#review-form .form-grid { padding: 18px 0; }
+#review-form .dialog-actions { padding: 0; }
+.journey-content:has(#review-form:not([hidden])) .journey-actions, #review-form:not([hidden]) ~ * { display: none; }
+
 @media (max-width: 1050px) {
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
   .toolbar { align-items: flex-start; flex-direction: column; }
@@ -128,7 +155,29 @@ dialog::backdrop { background: rgba(22, 30, 45, .45); backdrop-filter: blur(3px)
   .filter-group select { width: 100%; }
   .toolbar-actions { width: 100%; justify-content: flex-end; }
   .toolbar-add { display: none; }
-  .table-footer span:last-child { display: none; }
+  .table-footer { flex-direction: column; gap: 6px; }
+  .header-add { flex-shrink: 0; }
+  .journey-content { padding: 16px 20px 22px; }
+  .journey-actions button { flex: 1 auto; padding: 0 10px; font-size: 14px; }
+  .form-grid input, .form-grid select, .form-grid textarea { min-width: 0; font-size: 16px; }
+  .form-grid label { min-width: 0; }
+  table:not([hidden]), thead, tbody { display: block; width: 100%; min-width: 0; }
+  thead tr { display: flex; justify-content: space-between; background: #fafbfc; }
+  thead th:nth-child(n) { width: auto; padding: 0 12px; }
+  thead th:not(:has(button)) { display: none; }
+  tbody tr { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; padding: 15px; border-top: 1px solid var(--line); }
+  td { grid-column: 1 / -1; height: auto; padding: 0; border: none; white-space: normal; overflow-wrap: anywhere; }
+  td.company-cell { grid-area: 1 / 1; font-size: 16px; }
+  td:nth-child(4) { grid-area: 1 / 2; }
+  td:nth-child(5)::before { content: "投递日期　"; }
+  td:nth-child(6)::before { content: "面试进展　"; }
+  td:nth-child(7)::before { content: "地点　"; }
+  td:nth-child(8)::before { content: "投递入口　"; }
+  td:nth-child(9)::before { content: "备注　"; }
+  .row-actions { justify-content: flex-end; }
+  .text-button, .sort-button, .journey-link { min-height: 42px; font-size: 14px; }
+  .text-button { padding: 0 14px; }
+  .entry-heading .text-button { padding: 0 6px; }
   .form-grid { grid-template-columns: 1fr; padding: 20px; }
   .full-width { grid-column: auto; }
   .dialog-header { padding: 22px 20px 17px; }
