@@ -10,6 +10,16 @@ import re
 from pathlib import Path
 
 
+def _contains_keyword(text, keyword):
+    """英文词以 ASCII 单词为界，允许紧邻汉字，如「熟悉Go语言」。"""
+    if not keyword:
+        return False
+    if not keyword.isascii():
+        return keyword in text
+    pattern = re.escape(keyword).replace(r"\ ", r"\s+")
+    return re.search(rf"(?<!\w){pattern}(?!\w)", text, re.ASCII | re.IGNORECASE) is not None
+
+
 def extract_keywords(jd_text):
     """从 JD 中提取核心能力关键词"""
     # 常见岗位能力关键词库（按方向分类）
@@ -53,28 +63,14 @@ def extract_keywords(jd_text):
         ]
     }
 
-    # 统计每个方向的命中数量，判断 JD 属于哪个方向
-    category_hits = {}
-    for cat, keywords in keyword_categories.items():
-        hits = sum(1 for kw in keywords if kw.lower() in jd_text.lower())
-        category_hits[cat] = hits
-
-    # 取命中最多的 2 个方向作为目标方向
-    top_cats = sorted(category_hits.items(), key=lambda x: x[1], reverse=True)[:2]
-    target_keywords = []
-    for cat, _ in top_cats:
-        target_keywords.extend(keyword_categories[cat])
-
-    # 加上 JD 中出现的专业术语（简单提取：连续 2-6 个字的专业词）
-    jd_keywords = set()
-    for kw in target_keywords:
-        if kw.lower() in jd_text.lower():
-            jd_keywords.add(kw)
-
-    # 如果 JD 里关键词太少，补充一些通用词
-    if len(jd_keywords) < 5:
-        jd_keywords.update(target_keywords[:15])
-
+    # 只统计前两个方向在 JD 中实际出现的词，共用关键词只计一次。
+    hits = {
+        cat: [kw for kw in keywords if _contains_keyword(jd_text, kw)]
+        for cat, keywords in keyword_categories.items()
+    }
+    top = sorted(hits, key=lambda cat: len(hits[cat]), reverse=True)[:2]
+    top_cats = [(cat, len(hits[cat])) for cat in top]
+    jd_keywords = dict.fromkeys(kw for cat in top for kw in hits[cat])
     return list(jd_keywords), top_cats
 
 
@@ -82,10 +78,9 @@ def match_resume(resume_text, keywords):
     """检查简历中包含多少关键词"""
     matched = []
     missing = []
-    resume_lower = resume_text.lower()
 
     for kw in keywords:
-        if kw.lower() in resume_lower:
+        if _contains_keyword(resume_text, kw):
             matched.append(kw)
         else:
             missing.append(kw)
@@ -114,13 +109,16 @@ def main():
 
     # 提取关键词
     keywords, top_cats = extract_keywords(jd_text)
+    if not keywords:
+        print("JD 中未识别到关键词，无法计算覆盖率。请检查岗位描述或手动核对要求。")
+        return
 
     # 匹配
     matched, missing = match_resume(resume_text, keywords)
 
     # 计算覆盖率
     total = len(keywords)
-    coverage = len(matched) / total * 100 if total > 0 else 0
+    coverage = len(matched) / total * 100
 
     # 输出结果
     print("=" * 60)
