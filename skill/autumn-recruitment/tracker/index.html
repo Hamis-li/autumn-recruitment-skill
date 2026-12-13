@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f5f7fb" />
     <title>秋招进度追踪</title>
-    <link rel="stylesheet" href="styles.css?v=16" />
+    <link rel="stylesheet" href="styles.css?v=17" />
   </head>
   <body>
     <main class="page-shell">
@@ -31,7 +31,7 @@
         </article>
         <article class="stat-card stat-progress">
           <div class="stat-icon" aria-hidden="true">◎</div>
-          <div><p>笔试 / 面试中</p><strong id="stat-progress">0</strong><span>继续加油</span></div>
+          <div><p>笔试 / 面试 / 评估</p><strong id="stat-progress">0</strong><span>继续加油</span></div>
         </article>
         <article class="stat-card stat-offer">
           <div class="stat-icon" aria-hidden="true">✓</div>
@@ -75,6 +75,13 @@
             <button class="primary-button toolbar-add" type="button" data-action="add">＋ 添加记录</button>
           </div>
         </div>
+
+        <nav class="private-tools" id="private-tools" aria-label="本地求职分析" hidden>
+          <button type="button" data-panel="funnel">投递漏斗</button>
+          <button type="button" data-panel="reviews">复盘汇总</button>
+          <button type="button" data-panel="jd">JD 核对</button>
+          <span>漏斗与复盘跟随列表筛选 · 仅本机查看</span>
+        </nav>
 
         <div class="table-wrap">
           <table>
@@ -178,6 +185,55 @@
       </div>
     </dialog>
 
+    <dialog id="insights-dialog" aria-labelledby="insights-title">
+      <div class="dialog-header">
+        <div>
+          <p class="dialog-kicker">本机分析</p>
+          <h2 id="insights-title"></h2>
+        </div>
+        <button class="icon-button" type="button" id="close-insights" aria-label="关闭分析">×</button>
+      </div>
+      <div class="insights-content">
+        <p id="insights-scope" class="privacy-note"></p>
+        <p id="insights-error" class="save-error" role="alert" hidden></p>
+        <section id="funnel-panel" hidden>
+          <h3>实际记录过的状态</h3>
+          <p class="privacy-note">每项申请在同一阶段只计一次。按当前状态和时间线统计，不由 Offer、进展文字或复盘补推中间环节。各阶段占当前筛选结果的比例可以不递减。</p>
+          <div id="stage-counts"></div>
+          <h3>投递后的实际进度</h3>
+          <p class="privacy-note">按状态的保存先后统计。分母为明确记录过「已投递」的申请，可以跳过笔试直接拿到 Offer。资料不全时只反映已记录的变化。</p>
+          <div class="conversion-grid" id="conversion-rates"></div>
+        </section>
+        <section id="reviews-panel" hidden>
+          <div class="review-filters">
+            <label>轮次 <select id="round-filter"></select></label>
+            <label><input id="only-preparation" type="checkbox" />仅看有下次准备的复盘</label>
+          </div>
+          <p id="review-summary" role="status"></p>
+          <div id="review-results"></div>
+        </section>
+        <section id="jd-panel" hidden>
+          <form id="jd-form" autocomplete="off">
+            <div class="form-grid">
+              <label>岗位描述（JD）
+                <textarea id="jd-text" rows="6" maxlength="20000" required spellcheck="false" placeholder="必备技能：Python、SQL&#10;熟悉 QGIS 优先"></textarea>
+              </label>
+              <label>简历相关经历
+                <textarea id="resume-text" rows="6" maxlength="20000" required spellcheck="false" placeholder="使用 Python 清洗业务数据，制作月报。"></textarea>
+              </label>
+            </div>
+            <div class="jd-actions">
+              <button class="primary-button" type="submit">核对关键词</button>
+              <button class="secondary-button" type="reset">清空</button>
+            </div>
+          </form>
+          <p class="privacy-note">按岗位措辞区分必备、优先和一般要求。可选条件、否定措辞请人工核对。词表可能漏检，出现关键词不能证明胜任。</p>
+          <p id="jd-summary" role="status"></p>
+          <div id="jd-results"></div>
+        </section>
+      </div>
+    </dialog>
+
     <dialog id="delete-dialog" class="confirm-dialog">
       <div class="confirm-icon" aria-hidden="true">!</div>
       <h2>删除这条记录？</h2>
@@ -189,6 +245,8 @@
     </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=16"></script>
+    <script src="app.js?v=17"></script>
+    <script src="jd_terms.js?v=17"></script>
+    <script src="insights.js?v=17"></script>
   </body>
 </html>

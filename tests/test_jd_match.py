@@ -11,6 +11,36 @@ import jd_match
 
 
 class JDMatchTests(unittest.TestCase):
+    def test_coverage_checks_all_directions_once_and_canonicalizes_aliases(self):
+        text = "社群运营、Golang、Go、K8s、Excel、地理信息系统、GeoPandas、沟通协调、SpringBoot"
+        expected = ["社群运营", "Go", "Kubernetes", "Excel", "GIS", "GeoPandas", "沟通协调", "Spring Boot"]
+        keywords, _ = jd_match.extract_keywords(text)
+        self.assertCountEqual(keywords, expected)
+        self.assertEqual(jd_match.match_resume(text, expected), (expected, []))
+        self.assertEqual(jd_match.extract_keywords("ArcGIS、QGIS 和 PostgreSQL")[0],
+                         ["ArcGIS", "QGIS", "PostgreSQL"])
+
+    def test_required_preferred_alternatives_and_resume_line_numbers(self):
+        job = "必备技能：\nＰｙｔｈｏｎ、SQL\n\n加分项：\nK8s、QGIS\nJava 或 Go\n不要求英语"
+        resume = "使用Python做项目。\n不会SQL。\n部署 Kubernetes、QGIS，使用 MySQL。"
+        rows = {r["word"]: r for r in jd_match.analyze_match(resume, job)}
+        self.assertEqual(rows["Python"], {"word": "Python", "level": "必备",
+                                           "jd": [2], "resume": [1], "check": []})
+        self.assertEqual(rows["SQL"]["check"], [2])
+        self.assertEqual(rows["SQL"]["resume"], [])
+        for term in ["Kubernetes", "QGIS"]:
+            self.assertEqual(rows[term]["level"], "优先")
+            self.assertEqual(rows[term]["resume"], [3])
+        for term in ["Java", "Go", "英语"]:
+            self.assertEqual(rows[term]["level"], "待核对")
+
+    def test_duplicates_mixed_context_and_web_term_consistency(self):
+        row, = jd_match.analyze_match("不熟悉 Go\n用 Go、Golang 写工具", "Go 优先。Go\n必备 Go")
+        self.assertEqual(row, {"word": "Go", "level": "必备", "jd": [1, 2],
+                               "resume": [2], "check": [1]})
+        source = (SCRIPTS.parent / "tracker" / "jd_terms.js").read_text(encoding="utf-8")
+        self.assertEqual(source, jd_match.browser_terms())
+
     def test_embedded_terms_do_not_count_in_either_input(self):
         text = "精通Django、MongoDB、JavaScript、MySQL和Linux"
         keywords, categories = jd_match.extract_keywords(text)
@@ -39,6 +69,8 @@ class JDMatchTests(unittest.TestCase):
             resume.write_text("使用Django和JavaScript", encoding="utf-8")
             for description, expected in [
                 ("要求Go、Java和Django", "覆盖率：33.3%"),
+                ("要求Go或Java", "覆盖率：—"),
+                ("要求Django、Go，JavaScript优先", "必备词覆盖率：50.0%（1/2）"),
                 ("暂无岗位描述", "未识别到关键词"),
             ]:
                 with self.subTest(description=description):
@@ -48,5 +80,7 @@ class JDMatchTests(unittest.TestCase):
                         capture_output=True, encoding="utf-8", check=True,
                     )
                     self.assertIn(expected, result.stdout)
+                    self.assertNotIn("使用Django和JavaScript", result.stdout)
+                    self.assertNotIn("评级", result.stdout)
                     if description == "暂无岗位描述":
                         self.assertNotIn("评级：", result.stdout)
