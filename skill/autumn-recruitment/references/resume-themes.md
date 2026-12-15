@@ -40,14 +40,15 @@
 
 **模板文件**：`assets/resume-themes/gold-minimal.js`
 
-**生成方式**：
+在 `skill/autumn-recruitment` 目录使用 Node.js 生成虚构示例。无需个人照片或联系方式。
 ```bash
-node assets/resume-themes/gold-minimal.js 输出文件名.docx
+npm install --no-save --package-lock=false docx
+node assets/resume-themes/gold-minimal.js resume_gold_minimal.docx
 ```
 
 **使用步骤**：
-1. 编辑 `gold-minimal.js` 中的 `data` 对象，填入个人信息
-2. 运行脚本生成 .docx
+1. 需要生成自己的简历时，将模板复制到仓库外的目录。在副本中填写 `data`，逐项替换虚构经历。照片和个人信息可留空，`photo` 支持本地 JPG 和 PNG 文件。
+2. 在副本目录安装同一依赖，运行 `node gold-minimal.js 简历.docx`。文档包含你填写的资料和所选照片，请妥善保管。
 3. 用 LibreOffice/Word 打开转 PDF，或用 `soffice --headless --convert-to pdf` 批量转换
 
 ---

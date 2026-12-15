@@ -104,6 +104,7 @@ description: "秋招全链路助手：信息调研→简历改写→投递管理
 
 ### 方式 A：网页追踪器（推荐，功能完整）
 位置：`tracker/` 目录
+- 需要展示功能时，直接打开 `tracker/demo.html` 使用虚构数据。演示不读取个人记录或同步 GitHub，刷新还原。
 - 直接打开 `tracker/index.html` 使用离线版。申请、时间线和面试复盘只保存在当前浏览器，切换设备前请备份。
 - 如需将普通申请信息同步到 GitHub，可用 `python tracker/sync_server.py` 启动本机管理页，访问 http://127.0.0.1:4173 。保存申请会同步 `tracker/records.json`，请勿把个人隐私写入普通备注或面试进展。
 - 「投递漏斗」「复盘汇总」跟随当前列表筛选。复盘可按轮次、是否填写下次准备进行筛选。时间线、复盘和 JD 输入不随普通记录上传，也不写入普通 CSV。
@@ -301,6 +302,7 @@ autumn-recruitment/
 │   │   └── gold-minimal.js         #   白金极简风（左右双栏，全行业通用）
 │   └── offer-comparison.md         # offer 对比表模板
 ├── tracker/                        # 投递追踪网页
+│   ├── demo.html                   # 虚构资料演示
 │   ├── index.html                  # 主页面
 │   ├── styles.css                  # 样式
 │   ├── app.js                      # 前端逻辑

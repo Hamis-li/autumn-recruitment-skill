@@ -177,6 +177,108 @@ async function check(browser) {
   assert.deepEqual(errors, []);
 }
 
+async function checkDemo(browser) {
+  const page = await browser.newPage({ timezoneId: "Asia/Shanghai", viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(5000);
+  await page.clock.setFixedTime(new Date("2026-12-31T17:30:00Z"));
+  const unexpected = [];
+  const allowedAssets = new Set(["index.html", "demo.html", "app.js", "jd_terms.js", "insights.js", "styles.css"]);
+  page.on("pageerror", error => unexpected.push(error.message));
+  page.on("request", request => {
+    const file = path.basename(new URL(request.url()).pathname);
+    if (!allowedAssets.has(file) || request.method() !== "GET") unexpected.push(request.url());
+  });
+  await page.route(/^https?:/, route => {
+    const file = path.basename(new URL(route.request().url()).pathname);
+    return allowedAssets.has(file) ? route.fulfill({ path: path.join(root, file) }) : route.abort();
+  });
+  // Detect even a read that the app catches and ignores.
+  await page.addInitScript(() => {
+    if (location.search !== "?demo=1") return;
+    window.storageReads = 0;
+    for (const key of ["localStorage", "sessionStorage"]) {
+      Object.defineProperty(window, key, { get() {
+        window.storageReads++;
+        throw new Error("Storage unavailable in demo");
+      } });
+    }
+  });
+  const file = pathToFileURL(path.join(root, "index.html")).href;
+  await page.goto(file);
+  const before = await page.evaluate(() => {
+    const key = "autumn-recruitment-offline-v1";
+    localStorage.setItem(key, JSON.stringify([{ id: "demo-4", company: "本机测试记录", role: "个人记录", status: "已投递" }]));
+    localStorage.setItem(key + ":journey:demo-4", JSON.stringify([{ kind: "review", date: "2026-01-01", notes: "本机测试复盘" }]));
+    return { ...localStorage };
+  });
+  await page.goto(pathToFileURL(path.join(root, "demo.html")).href);
+  await page.waitForURL(/\/index\.html\?demo=1$/);
+  const total = page.locator("#stat-total");
+  assert.equal(await total.innerText(), "7");
+  assert.ok(!await page.getByText("本机测试记录").count());
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.equal(await page.locator(".table-wrap").evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    assert.equal(await page.locator(".status-pill").evaluateAll(pills =>
+      pills.every(pill => pill.getBoundingClientRect().right <= pill.parentElement.getBoundingClientRect().right)), true);
+  }
+  assert.match(await page.innerText("#records-body"), /2027-01-01/);
+  assert.match(await page.innerText("#records-body"), /2026-12-31/);
+  await page.click('[data-panel="funnel"]');
+  assert.deepEqual(await page.locator("#conversion-rates strong").allTextContents(), ["50.0%", "66.7%", "16.7%"]);
+  await page.click("#close-insights");
+  await page.click('[data-panel="reviews"]');
+  assert.match(await page.innerText("#review-summary"), /3 条复盘 · 3 项申请 · 2 条有下次准备/);
+  await page.click('[data-open-record="demo-4"]');
+  assert.ok(!(await page.innerText("#journey-list")).includes("本机测试复盘"));
+  await addReview(page, "临时测试复盘");
+  assert.match(await page.innerText("#journey-list"), /临时测试复盘/);
+  await page.click('[data-action="close-journey"]');
+  await page.click('[data-panel="jd"]');
+  assert.match(await page.innerText("#jd-summary"), /必备词覆盖率 50\.0%/);
+  await page.fill("#resume-text", "用 Python 和 SQL 清洗样本，用 QGIS 制图。");
+  await page.click('#jd-form [type="submit"]');
+  assert.match(await page.innerText("#jd-summary"), /必备词覆盖率 100\.0%/);
+  await page.click("#close-insights");
+  const csv = await downloadText(page, "#export-button");
+  assert.ok(csv.includes("示例·云桥") && !csv.includes("复盘") && !csv.includes("本机测试记录"));
+  await page.click('[data-action="delete"][data-id="demo-4"]');
+  await page.click("#confirm-delete");
+  assert.equal(await total.innerText(), "6");
+  assert.equal(await page.evaluate(() => window.storageReads), 0);
+  await Promise.all([page.waitForEvent("load"), page.click("#demo-reset")]);
+  assert.equal(await total.innerText(), "7");
+  await page.click('[data-action="journey"][data-id="demo-4"]');
+  assert.equal(await page.locator(".review-entry").count(), 1);
+  await page.click('[data-action="close-journey"]');
+  assert.equal(await page.evaluate(() => window.storageReads), 0);
+  await page.click("#demo-toggle");
+  assert.equal(await total.innerText(), "1");
+  assert.deepEqual(await page.evaluate(() => ({ ...localStorage })), before);
+  await page.click("#demo-toggle");
+  assert.equal(await total.innerText(), "7");
+
+  // Neither the local sync server nor a public preview should access records.json or POST changes.
+  for (const origin of ["http://localhost:12345", "http://tracker.example"]) {
+    await page.goto(origin + "/index.html?demo=1");
+    await page.click('[data-action="edit"][data-id="demo-4"]');
+    await page.selectOption("#status", "Offer");
+    await page.click('#record-form [type="submit"]');
+    assert.equal(await page.innerText("#stat-offer"), "2");
+    await page.locator('[data-action="add"]:visible').click();
+    await page.fill("#company", "临时测试公司");
+    await page.fill("#role", "研发");
+    await page.click('#record-form [type="submit"]');
+    assert.equal(await total.innerText(), "8");
+    assert.equal(await page.evaluate(() => window.storageReads), 0);
+    await page.reload();
+    assert.equal(await total.innerText(), "7");
+    assert.equal(await page.innerText("#stat-offer"), "1");
+  }
+  assert.deepEqual(unexpected, []);
+  await page.close();
+}
+
 async function checkInsights(browser) {
   const page = await browser.newPage({ viewport: { width: 1350, height: 820 } });
   page.setDefaultTimeout(5000);
@@ -300,7 +402,8 @@ async function checkInsights(browser) {
   try {
     await check(browser);
     await checkInsights(browser);
-    console.log("Tracker, observed funnel, review summary, JD checks and privacy passed on desktop and mobile");
+    await checkDemo(browser);
+    console.log("Tracker, observed funnel, review summary, JD checks, privacy and isolated demo passed");
   } finally {
     await browser.close();
   }

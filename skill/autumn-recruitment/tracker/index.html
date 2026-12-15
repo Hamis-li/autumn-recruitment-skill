@@ -5,19 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f5f7fb" />
     <title>秋招进度追踪</title>
-    <link rel="stylesheet" href="styles.css?v=17" />
+    <link rel="stylesheet" href="styles.css?v=18" />
   </head>
   <body>
     <main class="page-shell">
       <header class="page-header">
         <div>
           <p class="eyebrow">2027 CAMPUS RECRUITMENT</p>
-          <h1>秋招进度追踪</h1>
+          <h1>秋招进度追踪 <span id="demo-badge" hidden>虚构演示</span></h1>
           <p class="subtitle">记录每一次投递，也看见自己走了多远。</p>
         </div>
-        <button class="primary-button header-add" type="button" data-action="add">
-          <span aria-hidden="true">＋</span> 添加记录
-        </button>
+        <div class="header-actions">
+          <button class="secondary-button" id="demo-reset" type="button" hidden>重置演示</button>
+          <a class="secondary-button" id="demo-toggle" href="index.html?demo=1">体验示例</a>
+          <button class="primary-button header-add" type="button" data-action="add">
+            <span aria-hidden="true">＋</span> 添加记录
+          </button>
+        </div>
       </header>
 
       <section class="stats-grid" aria-label="投递统计">
@@ -27,15 +31,15 @@
         </article>
         <article class="stat-card stat-applied">
           <div class="stat-icon" aria-hidden="true">↗</div>
-          <div><p>已投递</p><strong id="stat-applied">0</strong><span>等待反馈</span></div>
+          <div><p>等待初筛</p><strong id="stat-applied">0</strong><span>当前为已投递</span></div>
         </article>
         <article class="stat-card stat-progress">
           <div class="stat-icon" aria-hidden="true">◎</div>
-          <div><p>笔试 / 面试 / 评估</p><strong id="stat-progress">0</strong><span>继续加油</span></div>
+          <div><p>笔试 / 面试 / 评估</p><strong id="stat-progress">0</strong><span>进行中</span></div>
         </article>
         <article class="stat-card stat-offer">
           <div class="stat-icon" aria-hidden="true">✓</div>
-          <div><p>Offer 数</p><strong id="stat-offer">0</strong><span>收获结果</span></div>
+          <div><p>Offer 数</p><strong id="stat-offer">0</strong><span>已获录用</span></div>
         </article>
       </section>
 
@@ -115,7 +119,7 @@
     </main>
 
     <dialog id="record-dialog">
-      <form id="record-form" method="dialog">
+      <form id="record-form" method="dialog" autocomplete="off">
         <div class="dialog-header">
           <div>
             <p class="dialog-kicker">APPLICATION</p>
@@ -161,13 +165,13 @@
           <strong id="journey-status"></strong>
           <p id="journey-progress"></p>
         </div>
-        <p class="privacy-note">时间线和复盘仅保存在此浏览器，不会同步到 GitHub 或写入普通 CSV。私密副本包含复盘原文，请妥善保管。</p>
+        <p class="privacy-note" id="journey-notice">时间线和复盘仅保存在此浏览器，不会同步到 GitHub 或写入普通 CSV。私密副本包含复盘原文，请妥善保管。</p>
         <p class="save-error" id="journey-error" role="alert" hidden></p>
         <div class="journey-actions">
           <button class="primary-button" type="button" data-action="add-review">＋ 写复盘</button>
           <button class="secondary-button" type="button" data-action="export-journey">下载私密副本</button>
         </div>
-        <form id="review-form" hidden>
+        <form id="review-form" autocomplete="off" hidden>
           <div class="form-grid">
             <label>面试日期<input type="date" id="review-date" required /></label>
             <label>面试轮次<input id="review-round" maxlength="40" required placeholder="如 技术一面" /></label>
@@ -245,8 +249,8 @@
     </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=17"></script>
+    <script src="app.js?v=18"></script>
     <script src="jd_terms.js?v=17"></script>
-    <script src="insights.js?v=17"></script>
+    <script src="insights.js?v=18"></script>
   </body>
 </html>

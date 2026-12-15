@@ -1,8 +1,9 @@
+const IS_DEMO = new URLSearchParams(window.location.search).get("demo") === "1";
 const IS_OFFLINE = window.location.protocol === "file:";
 const STORAGE_KEY = IS_OFFLINE ? "autumn-recruitment-offline-v1" : "autumn-recruitment-tracker-v8";
 const RECORDS_URL = "records.json";
-const IS_LOCAL_ADMIN = !IS_OFFLINE && ["127.0.0.1", "localhost"].includes(window.location.hostname);
-const CAN_EDIT = IS_OFFLINE || IS_LOCAL_ADMIN;
+const IS_LOCAL_ADMIN = !IS_DEMO && !IS_OFFLINE && ["127.0.0.1", "localhost"].includes(window.location.hostname);
+const CAN_EDIT = IS_DEMO || IS_OFFLINE || IS_LOCAL_ADMIN;
 const PUBLIC_REFRESH_INTERVAL = 30_000;
 
 const state = {
@@ -32,10 +33,81 @@ const elements = {
   syncStatus: document.querySelector("#sync-status")
 };
 
+// Select the store before accessing window.localStorage (it can throw when disabled).
+const demoData = new Map();
+const demoStorage = {
+  getItem: key => demoData.get(key) ?? null,
+  setItem: (key, value) => demoData.set(key, value),
+  removeItem: key => demoData.delete(key)
+};
+
+function storage() {
+  return IS_DEMO ? demoStorage : window.localStorage;
+}
+
+function loadDemo() {
+  const today = Date.parse(localDate());
+  const daysAgo = days => new Date(today - days * 86400000).toISOString().slice(0, 10);
+  function sample({ id, company, role, type, location, website, notes, stages, review }) {
+    const entries = stages.map(([days, status, progress]) =>
+      ({ kind: "status", date: daysAgo(days), status, progress }));
+    const first = entries[0];
+    const current = entries.at(-1);
+    if (review) {
+      const [days, round, detail, next = ""] = review;
+      entries.push({ kind: "review", id: id + "-review", date: daysAgo(days), round, notes: detail, next });
+    }
+    demoStorage.setItem(journeyKey(id), JSON.stringify(entries.reverse()));
+    return {
+      id, company: "示例·" + company, role, type, location, date: first.date,
+      status: current.status, progress: current.progress, website, notes
+    };
+  }
+  return [
+    {
+      id: "demo-1", company: "青禾", role: "产品运营", type: "实习", location: "杭州",
+      website: "校招平台", notes: "附活动策划案", stages: [[0, "待投递", "整理作品集"]]
+    },
+    {
+      id: "demo-2", company: "星帆", role: "测试工程师", type: "校招", location: "成都",
+      website: "校园双选会", notes: "关注测评邮件", stages: [[1, "已投递", "已收到回执"]]
+    },
+    {
+      id: "demo-3", company: "澄川", role: "前端开发", type: "全职", location: "广州",
+      website: "官网网申", notes: "提前调试浏览器",
+      stages: [[4, "已投递", "官网投递"], [2, "笔试中", "已预约线上测评"]]
+    },
+    {
+      id: "demo-4", company: "云桥", role: "数据分析", type: "校招", location: "上海",
+      website: "官网网申", notes: "准备分析案例",
+      stages: [[9, "已投递", "官网投递"], [6, "笔试中", "完成 SQL 测试"], [2, "面试中", "一面已完成"]],
+      review: [2, "技术一面", "解释了如何去除重复订单，遗漏了退款订单的处理。", "用三笔模拟订单演示净成交额口径。"]
+    },
+    {
+      id: "demo-5", company: "森屿", role: "交互设计", type: "实习", location: "深圳",
+      website: "邮件投递", notes: "作品集已补发",
+      stages: [[14, "已投递", "提交作品集"], [7, "面试中", "作品讲解"], [2, "综合评估中", "等待评估"]],
+      review: [7, "业务面", "说明了结算流程的改版理由。", "补充可用性测试的前后对照。"]
+    },
+    {
+      id: "demo-6", company: "知行", role: "数据开发", type: "校招", location: "南京",
+      website: "宣讲会", notes: "确认入职日期",
+      stages: [[21, "已投递", "宣讲会投递"], [13, "笔试中", "线上笔试"], [9, "面试中", "技术面试"], [3, "Offer", "已收到录用函"]],
+      review: [9, "技术一面", "用订单明细说明了增量更新与全量更新的差异。"]
+    },
+    {
+      id: "demo-7", company: "风谷", role: "后端开发", type: "全职", location: "北京",
+      website: "官网网申", notes: "整理学习清单",
+      stages: [[25, "已投递", "官网投递"], [17, "面试中", "技术面试"], [12, "已结束", "流程结束"]]
+    }
+  ].map(sample);
+}
+
 async function loadRecords() {
+  if (IS_DEMO) return loadDemo();
   if (IS_OFFLINE) {
     // File URLs cannot reliably fetch sibling files. Keep private entries in this browser only.
-    const records = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+    const records = JSON.parse(storage().getItem(STORAGE_KEY) ?? "[]");
     if (!Array.isArray(records)) throw new Error("记录数据格式错误");
     return records;
   }
@@ -45,7 +117,7 @@ async function loadRecords() {
     const records = await response.json();
     if (!Array.isArray(records)) throw new Error("记录数据格式错误");
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      storage().setItem(STORAGE_KEY, JSON.stringify(records));
     } catch {
       // A disabled browser cache should not hide a successfully loaded list.
       setSyncStatus("已读取记录 · 浏览器本地缓存不可用", "error");
@@ -53,7 +125,7 @@ async function loadRecords() {
     return records;
   } catch {
     try {
-      const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      const stored = JSON.parse(storage().getItem(STORAGE_KEY));
       return Array.isArray(stored) ? stored : [];
     } catch {
       return [];
@@ -67,7 +139,7 @@ function journeyKey(id) {
 }
 
 function readJourney(id) {
-  const entries = JSON.parse(localStorage.getItem(journeyKey(id)) ?? "[]");
+  const entries = JSON.parse(storage().getItem(journeyKey(id)) ?? "[]");
   if (!Array.isArray(entries) || entries.some(entry =>
     typeof entry?.date !== "string" || !["status", "review"].includes(entry.kind))) {
     throw new Error("时间线格式错误");
@@ -82,7 +154,7 @@ function storeChanges(records, record = null) {
     const old = record && state.records.find(item => item.id === record.id);
     if (record && (!old || old.status !== record.status || old.progress !== record.progress)) {
       const key = journeyKey(record.id);
-      const previous = localStorage.getItem(key);
+      const previous = storage().getItem(key);
       const entries = readJourney(record.id);
       const last = entries.find(entry => entry.kind === "status");
       // An imported snapshot has no known change date. Don't reconstruct intermediate stages.
@@ -90,10 +162,10 @@ function storeChanges(records, record = null) {
         entries.unshift({ kind: "status", date: "", status: old.status, progress: old.progress });
       }
       entries.unshift({ kind: "status", date: localDate(), status: record.status, progress: record.progress });
-      localStorage.setItem(key, JSON.stringify(entries));
-      undo = () => previous === null ? localStorage.removeItem(key) : localStorage.setItem(key, previous);
+      storage().setItem(key, JSON.stringify(entries));
+      undo = () => previous === null ? storage().removeItem(key) : storage().setItem(key, previous);
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    storage().setItem(STORAGE_KEY, JSON.stringify(records));
     state.records = records;
     return true;
   } catch {
@@ -114,6 +186,10 @@ function storeChanges(records, record = null) {
 
 async function finishChange(message) {
   render();
+  if (IS_DEMO) {
+    showToast(message + " · 仅本次演示有效");
+    return;
+  }
   if (IS_OFFLINE) {
     setSyncStatus("离线模式 · 仅保存在当前浏览器，请定期导出 CSV", "synced");
     showToast(message + "，仅保存在当前浏览器");
@@ -144,6 +220,23 @@ function setSyncStatus(message, status = "") {
 
 function configureAccessMode() {
   document.body.classList.toggle("read-only", !CAN_EDIT);
+  if (IS_DEMO) {
+    document.body.classList.add("demo");
+    document.title += " · 虚构演示";
+    document.querySelector("#demo-badge").hidden = false;
+    document.querySelector(".subtitle").textContent = "试试修改状态、查看投递漏斗，或用示例简历核对 JD。刷新即可还原。";
+    const toggle = document.querySelector("#demo-toggle");
+    toggle.href = "index.html";
+    toggle.textContent = IS_OFFLINE ? "退出并查看本机记录" : "退出演示";
+    const reset = document.querySelector("#demo-reset");
+    reset.hidden = false;
+    reset.addEventListener("click", () => window.location.reload());
+    document.querySelector("#record-notice").textContent = "演示修改只在本页有效。请使用虚构信息。";
+    document.querySelector("#journey-notice").textContent = "演示复盘只在本页有效，下载的副本包含复盘全文。";
+    document.querySelector("#delete-dialog p").textContent = "本次演示将移除该申请和复盘，刷新页面即可还原。";
+    setSyncStatus("虚构演示 · 不读写本机记录，不同步到 GitHub");
+    return;
+  }
   document.querySelector("#record-notice").textContent = IS_OFFLINE
     ? "保存后，可在公司名称下方打开「进度与复盘」。"
     : "此表单全部内容将同步至 GitHub。私人面试笔记请写入「进度与复盘」。";
@@ -250,10 +343,16 @@ function openForm(record = null) {
   setTimeout(() => document.querySelector("#company").focus(), 50);
 }
 
+// Public HTTP previews can lack crypto.randomUUID. Demo IDs never leave this page.
+let demoSequence = 0;
+function newId() {
+  return IS_DEMO ? "temporary-" + ++demoSequence : crypto.randomUUID();
+}
+
 async function handleSubmit(event) {
   event.preventDefault();
   const id = document.querySelector("#record-id").value;
-  const record = { id: id || crypto.randomUUID() };
+  const record = { id: id || newId() };
   ["company", "role", "type", "status", "date", "location", "website", "progress", "notes"].forEach((key) => {
     record[key] = document.querySelector(`#${key}`).value.trim();
   });
@@ -273,7 +372,7 @@ function requestDelete(id) {
 
 async function confirmDelete() {
   if (!storeChanges(state.records.filter((record) => record.id !== state.pendingDeleteId))) return;
-  localStorage.removeItem(journeyKey(state.pendingDeleteId));
+  storage().removeItem(journeyKey(state.pendingDeleteId));
   state.pendingDeleteId = null;
   elements.deleteDialog.close();
   await finishChange("记录已删除");
@@ -282,7 +381,7 @@ async function confirmDelete() {
 function downloadFile(blob, name) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = name;
+  link.download = IS_DEMO ? "演示-" + name : name;
   link.click();
   URL.revokeObjectURL(link.href);
 }
@@ -366,7 +465,7 @@ function saveJourney(entries) {
       showJourneyError("时间线已在其他页面更新。请先复制正在填写的文字，重新打开后再保存。");
       return;
     }
-    localStorage.setItem(journeyKey(id), JSON.stringify(entries));
+    storage().setItem(journeyKey(id), JSON.stringify(entries));
   } catch {
     showJourneyError("复盘未保存，请检查浏览器存储权限和剩余空间。");
     return;
@@ -378,7 +477,7 @@ function saveJourney(entries) {
 elements.review.addEventListener("submit", event => {
   event.preventDefault();
   const id = elements.review.dataset.id;
-  const entry = { id: id || crypto.randomUUID(), kind: "review" };
+  const entry = { id: id || newId(), kind: "review" };
   for (const key of ["date", "round", "notes", "next"]) {
     entry[key] = document.querySelector(`#review-${key}`).value.trim();
   }
