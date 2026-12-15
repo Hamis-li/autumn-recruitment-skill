@@ -1,6 +1,6 @@
 // 白金极简风简历生成模板
-// 使用方式：node resume-template-gold-minimal.js <姓名> <照片路径> <输出文件名>
-// 数据通过 data 对象传入，按需修改
+// 使用方式：node gold-minimal.js [输出文件名.docx]
+// 直接运行生成虚构示例。请在仓库外的副本中填写个人信息。
 
 const { Document, Packer, Paragraph, TextRun, AlignmentType, Table, TableRow, TableCell,
         ImageRun, WidthType, BorderStyle, VerticalAlign, ShadingType } = require('docx');
@@ -35,19 +35,19 @@ const THEME = {
   }
 };
 
-// ========== 简历数据（示例数据，请替换为你的真实信息） ==========
+// ========== 虚构简历数据，照片和个人信息均可选 ==========
 const data = {
-  name: "张三",
-  gender: "男",
-  ethnicity: "汉族",
-  political: "中共党员",
-  birthYear: "200X年",
+  name: "示例同学",
+  gender: "",
+  ethnicity: "",
+  political: "",
+  birthYear: "",
   location: "XX市",
-  phone: "13800000000",
-  email: "example@email.com",
+  phone: "请填写电话",
+  email: "请填写邮箱",
   available: "202X年X月",
   target: "目标岗位",
-  photo: "请替换为你的证件照路径（.jpg/.png）",
+  photo: "",  // 可选，本地 JPG 或 PNG 路径
 
   intro: "熟悉全套账务处理流程，具备总账核算、往来账管理、财务报表编制等实操经验。工作严谨细致，期望在财务会计领域深耕发展。",
 
@@ -129,7 +129,7 @@ const data = {
 };
 
 // ========== 生成函数 ==========
-function generateResume(resumeData, outputPath) {
+async function generateResume(resumeData, outputPath) {
   const d = resumeData;
   const C = THEME.colors;
   const L = THEME.layout;
@@ -218,31 +218,40 @@ function generateResume(resumeData, outputPath) {
   // 构建左栏内容
   const leftChildren = [];
 
-  // 照片
-  leftChildren.push(new Paragraph({
-    alignment: AlignmentType.CENTER,
-    spacing: { after: 140 },
-    children: [new ImageRun({
-      type: "jpg",
-      data: fs.readFileSync(d.photo),
-      transformation: { width: 125, height: 165 },
-      altText: { title: "证件照", description: d.name + "证件照", name: "photo" }
-    })]
-  }));
+  if (d.photo) {
+    let image;
+    try {
+      image = fs.readFileSync(d.photo);
+    } catch {
+      throw new Error("无法读取证件照。请检查文件和读取权限，或将 photo 留空。");
+    }
+    const png = image.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"));
+    const jpeg = image.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"));
+    if (!png && !jpeg) throw new Error("证件照须为 PNG 或 JPG 图片，或将 photo 留空。");
+    leftChildren.push(new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 140 },
+      children: [new ImageRun({
+        type: png ? "png" : "jpg",
+        data: image,
+        transformation: { width: 125, height: 165 },
+        altText: { title: "证件照", description: "证件照", name: "photo" }
+      })]
+    }));
+  }
 
   // 联系方式
-  leftChildren.push(leftTitle("联系方式"));
-  leftChildren.push(leftBody("📱 " + d.phone));
-  leftChildren.push(leftBody("📧 " + d.email));
-  leftChildren.push(leftBody("📍 " + d.location));
+  const contacts = [["📱", d.phone], ["📧", d.email], ["📍", d.location]].filter(([, value]) => value);
+  if (contacts.length) leftChildren.push(leftTitle("联系方式"));
+  for (const [icon, value] of contacts) leftChildren.push(leftBody(icon + " " + value));
 
   // 个人信息
-  leftChildren.push(leftTitle("个人信息"));
-  leftChildren.push(leftBody("姓名：" + d.name));
-  leftChildren.push(leftBody("性别：" + d.gender + " / " + d.ethnicity));
-  leftChildren.push(leftBody("政治面貌：" + d.political));
-  leftChildren.push(leftBody("出生：" + d.birthYear));
-  leftChildren.push(leftBody("可到岗：" + d.available));
+  const details = [
+    ["性别", d.gender], ["民族", d.ethnicity], ["政治面貌", d.political],
+    ["出生", d.birthYear], ["可到岗", d.available]
+  ].filter(([, value]) => value);
+  if (details.length) leftChildren.push(leftTitle("个人信息"));
+  for (const [label, value] of details) leftChildren.push(leftBody(label + "：" + value));
 
   // 教育背景
   leftChildren.push(leftTitle("教育背景"));
@@ -306,7 +315,7 @@ function generateResume(resumeData, outputPath) {
       bottom: { style: BorderStyle.SINGLE, size: 1, color: C.lineGray, space: 6 }
     },
     children: [new TextRun({
-      text: `${d.gender} · ${d.ethnicity} · ${d.political} · 2027届本科 · 会计学`,
+      text: d.education[0]?.major || "",
       size: 17, color: C.midText,
       font: { ascii: asciiFont, hAnsi: asciiFont, eastAsia: cjkFont }
     })]
@@ -404,10 +413,8 @@ function generateResume(resumeData, outputPath) {
     }]
   });
 
-  return Packer.toBuffer(doc).then(buffer => {
-    fs.writeFileSync(outputPath, buffer);
-    return outputPath;
-  });
+  fs.writeFileSync(outputPath, await Packer.toBuffer(doc));
+  return outputPath;
 }
 
 // 直接运行生成
@@ -416,7 +423,8 @@ if (require.main === module) {
   generateResume(data, outputFile).then(path => {
     console.log("✅ 简历生成成功：" + path);
   }).catch(err => {
-    console.error("❌ 生成失败：", err.message);
+    console.error("❌ 生成失败：", err.path ? "请检查输出目录和文件写入权限。" : err.message);
+    process.exitCode = 1;
   });
 }
 

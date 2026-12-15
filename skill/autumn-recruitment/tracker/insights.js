@@ -199,6 +199,12 @@
     if (panel === "jd") {
       byId("insights-error").hidden = true;
       byId("insights-scope").textContent = "文字仅在此页面比对，不保存或上传。关闭窗口后清空，请勿粘贴身份证号等敏感信息。";
+      if (IS_DEMO) {
+        byId("insights-scope").textContent = "虚构示例 · 云桥数据分析岗。试着在经历中补充 SQL，再次核对必备词覆盖率。";
+        byId("jd-text").value = "必备技能：Python、SQL\n熟悉 QGIS 优先";
+        byId("resume-text").value = "使用 Python 清洗模拟订单数据。\n用 QGIS 绘制区域分布图。";
+        jdForm.requestSubmit();
+      }
     } else if (panel === "reviews") prepareReviews(readApplications());
     else renderFunnel(readApplications());
     dialog.showModal();

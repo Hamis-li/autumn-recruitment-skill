@@ -10,6 +10,7 @@
 [![平台](https://img.shields.io/badge/平台-TRAE-lightgrey.svg)](#)
 
 [功能介绍](#-功能) •
+[离线演示](#离线演示) •
 [快速开始](#-快速开始) •
 [文件结构](#-文件结构) •
 [使用指南](#-使用指南) •
@@ -18,6 +19,20 @@
 </div>
 
 ---
+
+## 离线演示
+
+在 GitHub 选择 **Code → Download ZIP** 并解压，双击 `skill/autumn-recruitment/tracker/demo.html`。只需要浏览器，无需安装 TRAE、登录或提供简历。跟踪器右上角的「体验示例」也可进入演示。投屏时建议直接打开 `demo.html`，避免先展示自己的记录。
+
+| 可以试什么 | 打开后会看到什么 |
+|---|---|
+| 投递漏斗 | 7 个虚构岗位中，6 个有投递记录，其中 4 个进入面试，1 个拿到 Offer。展开阶段可核对岗位。 |
+| 复盘汇总 | 3 份虚构面试复盘，勾选「仅看有下次准备的复盘」会留下 2 份。点击岗位可补写复盘。 |
+| JD 核对 | 示例简历缺少 SQL，必备词覆盖率为 50%。在示例经历中补充 SQL 后再次核对，可看到变化。 |
+
+演示修改只保留在本页内存中，不读取个人申请和复盘，不向 GitHub 同步。刷新或点「重置演示」恢复样本。主动下载的文件会保留在磁盘，文件名以「演示-」开头。退出演示后会显示原页面的记录。
+
+![虚构投递演示，含待投递、面试和录用等七个状态及三项本地分析工具](docs/tracker-demo.png)
 
 ## ✨ 功能
 
@@ -67,23 +82,20 @@
 
 | 依赖 | 必须？ | 说明 |
 |------|--------|------|
-| TRAE 客户端 | ✅ 必须 | Skill 运行环境 |
+| TRAE 客户端 | 仅使用 TRAE Skill 时需要 | 网页跟踪器和离线演示可独立运行 |
 | Python 3.7+ | ❌ 可选 | 运行统计/匹配脚本 |
-| Node.js | ❌ 可选 | 生成 Word 版简历 |
+| Node.js 和 docx | ❌ 可选 | [生成无需照片的 Word 简历示例](skill/autumn-recruitment/references/resume-themes.md) |
 | LibreOffice | ❌ 可选 | Word 转 PDF |
 
 ### 安装步骤
 
-1. **下载** 本仓库（或 clone）
-   ```bash
-   git clone https://github.com/你的用户名/autumn-recruitment-skill.git
-   ```
+1. 在 GitHub 仓库页面选择 **Code → Download ZIP** 后解压，或使用该菜单中的克隆地址下载源码。
 
 2. **复制** `skill/` 目录下的 `autumn-recruitment` 文件夹到 TRAE 的 skills 目录：
 
    ```
    # Windows
-   C:\Users\你的用户名\.trae\skills\autumn-recruitment\
+   %USERPROFILE%\.trae\skills\autumn-recruitment\
 
    # macOS
    ~/.trae/skills/autumn-recruitment/
@@ -208,8 +220,11 @@ autumn-recruitment-skill/
 │       │   ├── tracking_stats.py
 │       │   └── update_recruitment_status.py
 │       └── tracker/              # 投递跟踪网页
+│           ├── demo.html         # 隔离的虚构演示入口
 │           ├── index.html
 │           ├── app.js
+│           ├── insights.js
+│           ├── jd_terms.js
 │           ├── styles.css
 │           ├── sync_server.py
 │           └── records.json
@@ -226,7 +241,7 @@ autumn-recruitment-skill/
 - 部分功能需要 Python / Node.js 环境（不装也能用核心功能）
 - 定时任务需手动设置（参考 Skill 内 README）
 - **仅供学习交流使用，不构成求职建议**
-- 已清除全部个人信息，可安全公开使用
+- 将个人简历、照片、投递表、复盘和报告保存在仓库外。分享前请检查文件内容和提交差异，本机管理页会发布普通申请字段。
 
 ---
 
@@ -234,7 +249,7 @@ autumn-recruitment-skill/
 
 ### v1.2（2026-09）
 - ✅ 升级为全专业通用版（覆盖 8 大岗位方向）
-- ✅ 清除全部个人信息，可安全公开
+- ✅ 公开模板使用示例资料
 - ✅ 优化文档结构
 
 ### v1.1（2026-09）

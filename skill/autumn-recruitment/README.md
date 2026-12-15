@@ -1,10 +1,12 @@
 # 秋招助手 Skill — 安装使用说明
 
+只看演示时，双击 `tracker/demo.html` 即可体验虚构投递、面试复盘和 JD 核对。示例只在本页内存中修改，刷新恢复，无需安装 TRAE。
+
 ## 📦 安装方法
 
 ### 方式一：手动安装（推荐）
 1. 将 `autumn-recruitment` 整个文件夹复制到 TRAE 的 skills 目录：
-   - Windows: `C:\Users\你的用户名\.trae\skills\`
+   - Windows: `%USERPROFILE%\.trae\skills\`
    - macOS: `~/.trae/skills/`
    - Linux: `~/.trae/skills/`
 
@@ -58,9 +60,13 @@ autumn-recruitment/
 │   ├── tracking_stats.py       # 投递统计分析
 │   └── update_recruitment_status.py  # 校招状态更新
 └── tracker/                    # 投递跟踪网页
+    ├── demo.html               # 虚构资料演示
     ├── index.html
     ├── app.js
+    ├── insights.js
+    ├── jd_terms.js
     ├── styles.css
+    ├── sync_server.py
     └── records.json
 ```
 
@@ -103,4 +109,4 @@ autumn-recruitment/
 - 创建日期：2026-09
 - 适用人群：所有专业应届毕业生（全行业通用）
 - 特色功能：全链路秋招助手、投递跟踪漏斗分析、简历多主题模板、8大岗位方向、情绪支持、自动校招状态更新
-- 隐私说明：已清除全部个人信息，可安全公开分享
+- 请在仓库外填写个人简历并保存照片。直接打开 `tracker/index.html` 时申请记录保存在当前浏览器。本机同步服务会将普通申请字段提交到 GitHub，分享前请检查内容。
